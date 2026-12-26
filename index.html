@@ -65,15 +65,13 @@ form{gap:14px}:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style></head><body><span class="go" style="left:2px;top:30%">ゴ</span><span class="go" style="right:4px;top:45%;animation-delay:.4s">ゴ</span><span class="go" style="left:8px;bottom:8%;animation-delay:.8s">ゴ</span><main><div class="logo">Card Summoners</div><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>'https://wsrv.nl/?w=300&output=webp&q=70&url='+encodeURIComponent(u);
-// If the image service fails, load still formats directly (never GIFs)
-document.addEventListener('error',e=>{const i=e.target;if(i.dataset&&/\.(png|webp|jpg)$/i.test(i.dataset.o||'')){i.src=i.dataset.o;delete i.dataset.o}},true);
+const pic=u=>'/img?u='+encodeURIComponent(u);
 document.addEventListener('click',e=>{
   let z=document.getElementById('zoom');
   if(z&&e.target.closest('#zoom')){z.hidden=true;return}
   const i=e.target.closest('.card img');if(!i||i.closest('.pick'))return;
   if(!z){z=document.createElement('div');z.id='zoom';document.body.append(z)}
-  z.innerHTML=`<img src="${i.src.replace('w=300','w=600')}" alt="${esc(i.alt)}">`;z.hidden=false;
+  z.innerHTML=`<img src="${i.src}" alt="${esc(i.alt)}">`;z.hidden=false;
 });
 async function claim(){try{me=await api('missions',{});show('home');msg.textContent='Mission rewards claimed.'}catch(x){msg.textContent=x.message}}
 let me,avatar='',shown=30;
