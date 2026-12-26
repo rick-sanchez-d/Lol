@@ -15,7 +15,7 @@ app.get('/img', async (req, res) => {
   if (!byUrl.has(url)) return res.status(404).end();
   const file = path.join(require('os').tmpdir(), crypto.randomBytes(8).toString('hex'));
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(8000) });
+    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw Error('Card host answered ' + r.status);
     fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
     const jpg = await new Promise((done, fail) => require('child_process').execFile(require('ffmpeg-static'),
