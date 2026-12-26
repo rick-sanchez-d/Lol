@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Card Summoners</title>
+<link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@600;700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--panel:#10141d;--ink:#f2f5fa;--mute:#94a0b8;--gold:#7fe7ff;--foil:linear-gradient(120deg,#6ef3ff,#b58cff,#ff8fc7,#ffc857)}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#1b2b4d,var(--bg) 60%) fixed var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",sans-serif}
+main{max-width:720px;margin:auto;padding:20px}h1,h2{font-family:"Chakra Petch",sans-serif;line-height:1.2}
+form{display:grid;gap:10px;max-width:360px}
+input,textarea,select{width:100%;padding:12px;border:1px solid #2b3448;border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+button{padding:12px 16px;border:0;border-radius:8px;background:var(--gold);color:#001318;font:700 16px "Chakra Petch",sans-serif;cursor:pointer}
+button.link{background:none;color:var(--mute);text-decoration:underline;padding:6px}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
+.card{padding:3px;border-radius:14px;background:var(--foil)}
+.card div{background:var(--panel);border-radius:11px;padding:8px;height:100%}
+.card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;display:block}
+.av{width:88px;height:88px;border-radius:50%;object-fit:cover;background:var(--foil)}
+#msg{color:var(--gold);min-height:24px}small{color:var(--mute)}
+</style></head><body><main><p id="msg" role="status"></p><div id="app"></div></main>
+<script>
+const app=document.getElementById('app'),msg=document.getElementById('msg');
+let me,avatar='';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+async function api(path,body){
+  const r=await fetch('/api/'+path,body&&{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const d=await r.json().catch(()=>({error:'The server is not responding. Check your deployment.'}));if(!r.ok||d.error)throw Error(d.error);return d;
+}
+const input=(n,label,type='text')=>`<input name="${n}" type="${type}" placeholder="${label}" aria-label="${label}" required>`;
+const links=(...a)=>'<nav>'+a.map(([p,l])=>`<button type="button" class="link" onclick="show('${p}')">${l}</button>`).join('')+'</nav>';
+const nav=()=>links(['home','Cards'],['packs','Packs'],['battle','Battle'],['board','Leaders'],['profile','Profile']);
+const card=c=>`<article class="card"><div><img src="${esc(c.url)}" alt="${esc(c.title)}" loading="lazy"><b>${esc(c.title)}</b><br><small>Tier ${esc(c.tier)}${c.power?`, power ${c.power}, x${c.copies}`:''}</small></div></article>`;
+const avatarImg=()=>me.avatar?`<img class="av" src="${me.avatar}" alt="Your profile picture">`:'<div class="av"></div>';
+const pages={
+  signup:()=>`<h1>Claim your starter cards</h1><form data-a="signup">${input('username','Username')}${input('email','Email','email')}${input('password','Password (8+ characters)','password')}<button>Sign up</button></form>${links(['login','I have an account'])}`,
+  login:()=>`<h1>Log in</h1><form data-a="login">${input('username','Username or email')}${input('password','Password','password')}<button>Log in</button></form>${links(['signup','Sign up'],['forgot','Forgot password?'])}`,
+  forgot:()=>`<h1>Reset password</h1><form data-a="forgot">${input('email','Email','email')}<button>Send code</button></form>${links(['login','Back to log in'])}`,
+  reset:()=>`<h1>Enter your code</h1><form data-a="reset">${input('email','Email','email')}${input('code','6-digit code')}${input('password','New password','password')}<button>Change password</button></form>${links(['forgot','Send a new code'])}`,
+  home:()=>`${nav()}${avatarImg()}<h1>${esc(me.name)}</h1><p>${esc(me.bio)}</p><p>${me.coins} coins, ${me.cards.length} cards</p>${me.canClaim?'<button onclick="daily()">Claim 200 daily coins</button>':'<small>Daily coins claimed.</small>'}<h2>Your cards</h2><div class="cards">${[...me.cards].sort((a,b)=>(b.url===me.favorite)-(a.url===me.favorite)).map(card).join('')}</div>`,
+  packs:()=>`${nav()}<h1>Open a pack</h1><p>${me.coins} coins. A pack holds 3 cards. Duplicates make a card stronger.</p><button onclick="play('pack')">Open for 100 coins</button><div class="cards" id="out"></div>`,
+  battle:()=>`${nav()}<h1>Battle the computer</h1><p>${me.wins} wins, ${me.losses} losses. Pick 3 cards.</p><form data-a="deck">${me.cards.map(c=>`<label><input type="checkbox" name="deck" value="${esc(c.url)}" style="width:auto" ${me.deck.includes(c.url)?'checked':''}> ${esc(c.title)} (${c.power})</label>`).join('')}<button>Save deck</button></form><p><button onclick="play('battle')">Start battle</button></p><div id="out"></div>`,
+  board:()=>`${nav()}<h1>Top players</h1><ol id="out"></ol>`,
+  profile:()=>`${nav()}<h1>Edit profile</h1>${avatarImg()}<form data-a="profile"><label>Profile picture<input type="file" accept="image/*" onchange="pick(this)"></label><input name="name" maxlength="30" aria-label="Name" value="${esc(me.name)}"><textarea name="bio" maxlength="160" placeholder="Bio" aria-label="Bio">${esc(me.bio)}</textarea><label>Favorite card<select name="favorite"><option value="">None</option>${me.cards.map(c=>`<option value="${esc(c.url)}" ${c.url===me.favorite?'selected':''}>${esc(c.title)}</option>`).join('')}</select></label><button>Save profile</button></form><button class="link" onclick="logout()">Log out</button>`
+};
+function show(p){msg.textContent='';avatar='';app.innerHTML=pages[p]();if(p==='board')api('board').then(l=>document.getElementById('out').innerHTML=l.map(x=>`<li>${esc(x.name)}: ${x.wins} wins</li>`).join('')||'No battles yet.').catch(x=>msg.textContent=x.message)}
+let busy=false;
+async function play(kind){
+  if(busy)return;busy=true;
+  try{me=await api(kind,{});show(kind==='pack'?'packs':'battle');
+    document.getElementById('out').innerHTML=kind==='pack'?me.got.map(card).join(''):`<h2>${me.won?'You won, +60 coins':'You lost, +15 coins'}</h2>`+me.rounds.map(r=>`<p>${esc(r.mine)} ${r.a} vs ${esc(r.foe)} ${r.b}</p>`).join('');
+  }catch(x){msg.textContent=x.message}busy=false;
+}
+async function pick(el){
+  try{const img=await createImageBitmap(el.files[0]),c=document.createElement('canvas'),s=Math.min(img.width,img.height);
+  c.width=c.height=192;c.getContext('2d').drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,192,192);
+  avatar=c.toDataURL('image/jpeg',.8);msg.textContent='Picture ready. Save your profile.'}catch{msg.textContent='Choose a different image.'}
+}
+app.addEventListener('submit',async e=>{
+  e.preventDefault();const a=e.target.dataset.a,body=Object.fromEntries(new FormData(e.target));
+  if(a==='deck')body.deck=new FormData(e.target).getAll('deck');
+  if(a==='profile')body.avatar=avatar;
+  try{const d=await api(a,body);
+    if(a==='forgot'){show('reset');msg.textContent='If that email has an account, a code was sent.';return}
+    me=d;show(a==='deck'?'battle':'home');if(a==='profile')msg.textContent='Profile saved.';if(a==='deck')msg.textContent='Deck saved.';
+  }catch(x){msg.textContent=x.message}
+});
+async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.textContent=x.message}}
+async function logout(){await api('logout',{});me=null;show('login')}
+api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
+</script></body></html>
