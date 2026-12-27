@@ -14,7 +14,7 @@ async function still(url) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
   if (!r.ok) throw Error('Card host answered ' + r.status);
   const input = Buffer.from(await r.arrayBuffer());
-  return require('sharp')(input, { limitInputPixels: false }).resize({ width: 300 }).flatten().jpeg({ quality: 75 }).toBuffer();
+  return require('sharp')(input, { limitInputPixels: false }).resize({ width: 200, withoutEnlargement: true }).flatten().jpeg({ quality: 45, mozjpeg: true }).toBuffer();
 }
 app.get('/img', async (req, res) => {
   const url = String(req.query.u);
