@@ -1,85 +1,39 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="referrer" content="no-referrer"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Card Summoners</title>
-<link href="https://fonts.googleapis.com/css2?family=Bangers&family=Chakra+Petch:wght@600;700&family=Nunito+Sans:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;700&family=Manrope:wght@400;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:dark;--bg:#000;--panel:#10141d;--ink:#f2f5fa;--mute:#94a0b8;--gold:#7fe7ff;--foil:linear-gradient(120deg,#6ef3ff,#b58cff,#ff8fc7,#ffc857)}
-*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 50% -10%,#1b2b4d,var(--bg) 60%) fixed var(--bg);color:var(--ink);font:16px/1.5 "Nunito Sans",sans-serif}
-main{max-width:720px;margin:auto;padding:20px}h1,h2{font-family:"Chakra Petch",sans-serif;line-height:1.2}
-form{display:grid;gap:10px;max-width:360px}
-input,textarea,select{width:100%;padding:12px;border:1px solid #2b3448;border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
-button{padding:12px 16px;border:0;border-radius:8px;background:var(--gold);color:#001318;font:700 16px "Chakra Petch",sans-serif;cursor:pointer}
-button.link{background:none;color:var(--mute);text-decoration:underline;padding:6px}
-nav{display:flex;gap:8px;flex-wrap:wrap}
-.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}
-.card{padding:3px;border-radius:14px;background:var(--foil)}
-.card div{background:var(--panel);border-radius:11px;padding:8px;height:100%}
-.card img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:6px;display:block}
-.av{width:88px;height:88px;border-radius:50%;object-fit:cover;background:var(--foil)}
-#msg{color:var(--gold);min-height:24px}small{color:var(--mute)}
-
-.arena{display:grid;grid-template-columns:1fr 1fr;gap:16px;background:linear-gradient(#141c33,#05060a);padding:12px;border-radius:16px}
-.arena img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:10px}
-.bar{height:10px;background:#333;border-radius:5px;overflow:hidden}.bar i{display:block;height:100%;background:#52e08a;transition:width .5s}
-.hurt img{animation:hurt .5s}@keyframes hurt{25%{transform:translateX(-10px);filter:brightness(3)}75%{transform:translateX(10px)}}
-button:disabled{opacity:.4}.moves{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.portal{width:160px;height:160px;margin:20px auto;border-radius:50%;background:conic-gradient(#6ef3ff,#b58cff,#ff8fc7,#ffc857,#6ef3ff);animation:spin 1s linear infinite}
-@keyframes spin{to{transform:rotate(360deg) scale(1.15)}}.reveal .card{animation:pop .7s backwards}.reveal .card:nth-child(2){animation-delay:.4s}.reveal .card:nth-child(3){animation-delay:.8s}
-@keyframes pop{from{transform:rotateY(90deg) scale(.5);opacity:0}}
-#chat{height:50vh;overflow-y:auto;background:var(--panel);border-radius:10px;padding:10px;margin-bottom:10px}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
-
-.banner{background:linear-gradient(160deg,#0b2a8f,#050a2e 60%,#3a0b6b);border:2px solid var(--gold);border-radius:16px;padding:12px;text-align:center}
-.stars{display:flex;gap:10px;overflow-x:auto;padding:8px 0}.stars figure{margin:0;flex:0 0 120px;padding:3px;border-radius:10px;background:linear-gradient(160deg,#fff3b0,#d99a00,#fff3b0);color:#000;font-size:12px;font-weight:700}
-.stars img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:8px;display:block}.stars .taken{filter:grayscale(1);opacity:.35}
-#reel{width:200px;margin:16px auto;border-radius:14px;padding:4px;background:var(--foil)}#reel img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:11px;display:block}#reel.win{animation:pop .7s;box-shadow:0 0 60px #ffd54a}
-.pick{cursor:pointer;opacity:.75}.pick.on{opacity:1;box-shadow:0 0 0 4px var(--gold)}
-.flash{animation:flash .8s}@keyframes flash{20%{filter:brightness(2.5) saturate(2)}}
-
-/* JoJo theme */
-:root{--bg:#1a0533;--panel:#2b0d52;--ink:#fff8e7;--mute:#d9b8ff;--gold:#ffd23f;--pink:#ff2e93;--teal:#2ee6c9;--foil:linear-gradient(135deg,#ffd23f,#ff2e93,#8a2be2,#2ee6c9,#ffd23f)}
-body{background:radial-gradient(#ffffff14 1.5px,transparent 2px) 0 0/14px 14px,repeating-conic-gradient(from 0deg at 50% -5%,#2d0a5c 0 4deg,#1a0533 4deg 9deg) fixed #1a0533;overflow-x:hidden}
-main{position:relative;z-index:1}
-h1,h2{font-family:Bangers,sans-serif;font-weight:400;letter-spacing:.04em;color:var(--gold);text-shadow:3px 3px 0 var(--pink),6px 6px 0 #000;transform:skew(-4deg)}
-h1{font-size:2.6rem}h2{font-size:1.9rem}
-.logo{text-align:center;font:400 3rem/1 Bangers,sans-serif;color:var(--gold);-webkit-text-stroke:2px #000;text-shadow:4px 4px 0 var(--pink),8px 8px 0 #000;transform:rotate(-3deg);margin:0 0 16px}
-button{font:400 20px Bangers,sans-serif;letter-spacing:.06em;background:var(--gold);color:#1a0533;border:3px solid #000;border-radius:4px;box-shadow:5px 5px 0 #000;transform:skew(-6deg);transition:transform .15s,box-shadow .15s}
-button:hover{transform:skew(-6deg) translate(-2px,-2px);box-shadow:7px 7px 0 var(--pink)}button:active{transform:skew(-6deg) translate(4px,4px);box-shadow:0 0 0 #000}
-button.link{background:var(--panel);color:var(--ink);text-decoration:none;font-size:17px;padding:6px 12px;box-shadow:3px 3px 0 #000}
-nav{gap:12px;margin-bottom:12px}
-input,textarea,select{border:3px solid #000;border-radius:4px;box-shadow:4px 4px 0 var(--pink)}
-form{gap:14px}:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
-.card{border:3px solid #000;border-radius:6px;box-shadow:6px 6px 0 #000;transition:transform .2s}.card:hover{transform:rotate(-2deg) scale(1.04)}.card div,.card img{border-radius:3px}
-.cards{gap:20px}
-.arena,.banner{border:4px solid #000;border-radius:6px;box-shadow:8px 8px 0 var(--pink);background:repeating-linear-gradient(115deg,#ffffff0d 0 3px,transparent 3px 16px),linear-gradient(160deg,#4a1080,#12022b)}
-.av{border:4px solid var(--gold);box-shadow:5px 5px 0 #000}
-#msg:not(:empty){background:#fff;color:#1a0533;border:3px solid #000;border-radius:18px;padding:10px 16px;font-weight:700;box-shadow:5px 5px 0 var(--pink)}
-#chat{border:3px solid #000}
-.go{position:fixed;font:400 3.5rem Bangers,sans-serif;color:#b45cff;-webkit-text-stroke:2px #000;opacity:.5;pointer-events:none;z-index:0;animation:menace 1.6s ease-in-out infinite alternate}
-@keyframes menace{to{transform:translateY(-18px) scale(1.15) rotate(8deg)}}
-.tbc{display:inline-block;padding:10px 24px 10px 40px;background:#e9c46a;color:#1a0533;font:400 24px Bangers,sans-serif;clip-path:polygon(0 50%,22px 0,100% 0,100% 100%,22px 100%)}
-@media(prefers-reduced-motion:reduce){.go,.card:hover{animation:none;transform:none}}
-
-*,*::before,*::after{animation:none!important;transition:none!important}
-#zoom{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:20;padding:20px}#zoom[hidden]{display:none}#zoom img{max-width:100%;max-height:85vh;border-radius:12px}
-.giflink{display:grid;place-items:center;text-align:center;width:100%;aspect-ratio:2/3;padding:8px;background:#12022b;color:#ffd23f;border-radius:6px;font-weight:700}
-.still{width:100%;aspect-ratio:2/3;border-radius:8px;display:block}
-</style></head><body><span class="go" style="left:2px;top:30%">ゴ</span><span class="go" style="right:4px;top:45%;animation-delay:.4s">ゴ</span><span class="go" style="left:8px;bottom:8%;animation-delay:.8s">ゴ</span><main><div class="logo">Card Summoners</div><p id="msg" role="status"></p><div id="app"></div></main>
+:root{color-scheme:dark;--bg:#0a0c1f;--panel:#ffffff0f;--solid:#151936;--ink:#eef0ff;--mute:#a3a9d1;--gold:#5ef2d6;--violet:#8b7bff;--line:#ffffff22;--foil:linear-gradient(135deg,#5ef2d6,#8b7bff,#ff8ad4)}
+[data-theme=light]{color-scheme:light;--bg:#eef1fb;--panel:#ffffffcc;--solid:#fff;--ink:#171a35;--mute:#575d86;--gold:#0b8f7a;--line:#171a3522}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(60% 40% at 10% 0,#8b7bff40,transparent),radial-gradient(50% 40% at 100% 20%,#5ef2d62e,transparent),var(--bg);background-attachment:fixed;color:var(--ink);font:16px/1.5 Manrope,sans-serif}
+main{max-width:720px;margin:auto;padding:16px 16px 100px}h1,h2,.logo{font-family:Sora,sans-serif;line-height:1.2}
+header{display:flex;justify-content:space-between;align-items:center;gap:8px}.logo{font-size:1.3rem;font-weight:700;margin-right:auto}
+form{display:grid;gap:10px;max-width:420px}input,textarea,select{width:100%;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--solid);color:var(--ink);font:inherit}
+button{padding:11px 18px;border:0;border-radius:99px;background:linear-gradient(120deg,#5ef2d6,#a99cff);color:#0a0c1f;font:600 15px Sora,sans-serif;cursor:pointer;transition:transform .15s}button:active{transform:scale(.95)}button:disabled{opacity:.4}
+button.link{background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:7px 14px;margin:3px}:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+nav{display:flex;gap:6px;flex-wrap:wrap}nav.dock{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom));max-width:700px;margin:auto;flex-wrap:nowrap;overflow-x:auto;padding:6px;border-radius:99px;background:var(--solid);border:1px solid var(--line);box-shadow:0 10px 40px #0007;z-index:10}.dock button{flex:none}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:14px}.card{padding:1.5px;border-radius:20px;background:var(--foil)}.card div{background:var(--solid);border-radius:19px;padding:8px;height:100%}
+.card img,.arena img,.stars img,#reel img{width:100%;aspect-ratio:2/3;object-fit:cover;border-radius:14px;display:block;background:linear-gradient(100deg,#8b7bff22 30%,#8b7bff55 50%,#8b7bff22 70%) 0 0/300% 100%;animation:shim 1.5s linear infinite}@keyframes shim{to{background-position:-300% 0}}
+.av{width:88px;height:88px;border-radius:50%;object-fit:cover;background:var(--foil)}small{color:var(--mute)}
+#msg:not(:empty){position:fixed;top:12px;left:16px;right:16px;max-width:460px;margin:auto;z-index:30;background:var(--solid);border:1px solid var(--gold);border-radius:18px;padding:12px 16px;box-shadow:0 10px 40px #0008}
+.arena,.banner,#chat,.paper{background:var(--panel);border:1px solid var(--line);border-radius:24px;padding:14px;backdrop-filter:blur(16px)}.arena{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.bar{height:8px;background:var(--line);border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:var(--gold);transition:width .5s}.moves{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.hurt img{animation:hurt .5s}@keyframes hurt{25%{transform:translateX(-9px);filter:brightness(2)}75%{transform:translateX(9px)}}
+#chat{height:50vh;overflow-y:auto;margin-bottom:10px}.stars{display:flex;gap:10px;overflow-x:auto}.stars figure{margin:0;flex:0 0 120px;font-size:12px}.taken{opacity:.35;filter:grayscale(1)}#reel{width:200px;margin:16px auto}
+.pick{cursor:pointer;opacity:.7}.pick.on{opacity:1;outline:3px solid var(--gold);border-radius:20px}
+.row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;color:var(--ink);border-radius:0;border-bottom:1px solid var(--line);padding:12px 4px;font:inherit}.row .dot{flex:none;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--foil);color:#0a0c1f;font-weight:700}.row span.t{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--mute)}.row.new b,.row.new em{color:var(--ink);font-weight:700}.row em{font-style:normal;display:block}
+#zoom{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:20;padding:20px}#zoom[hidden]{display:none}#zoom img{max-width:100%;max-height:85vh}.giflink{display:grid;place-items:center;aspect-ratio:2/3;color:var(--gold);text-align:center}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>'/img?q=lite&u='+encodeURIComponent(u);
-// If the server can't make a still, the phone draws the GIF's first frame on a canvas
+const pic=u=>u;
 document.addEventListener('error',e=>{
-  const i=e.target,url=i.dataset&&i.dataset.o;
-  if(!url||!/\.gif$/i.test(url))return;
-  const c=document.createElement('canvas');c.className='still';c.width=200;c.height=300;
-  c.getContext('2d').fillStyle='#fff';c.getContext('2d').fillText('Loading GIF…',70,150);
-  c.setAttribute('role','img');c.setAttribute('aria-label',i.alt);
-  const g=new Image();
-  g.onload=()=>{const s=Math.max(200/g.naturalWidth,300/g.naturalHeight),w=g.naturalWidth*s,h=g.naturalHeight*s;c.getContext('2d').drawImage(g,(200-w)/2,(300-h)/2,w,h)};
-  g.onerror=()=>{const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent='View card: '+c.getAttribute('aria-label');l.onclick=ev=>ev.stopPropagation();c.replaceWith(l)};
-  g.src=url;i.replaceWith(c);
+  const i=e.target,url=i.dataset&&i.dataset.o;if(!url)return;
+  if(!i.dataset.retry){i.dataset.retry=1;i.src='/img?u='+encodeURIComponent(url);return}
+  const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent='Open card: '+i.alt;i.replaceWith(l);
 },true);
+let unread=0;
 document.addEventListener('click',e=>{
   let z=document.getElementById('zoom');
   if(z&&e.target.closest('#zoom')){z.hidden=true;return}
@@ -96,11 +50,11 @@ async function api(path,body){
 }
 const input=(n,label,type='text')=>`<input name="${n}" type="${type}" placeholder="${label}" aria-label="${label}" required>`;
 const links=(...a)=>'<nav>'+a.map(([p,l])=>`<button type="button" class="link" onclick="show('${p}')">${l}</button>`).join('')+'</nav>';
-const nav=()=>links(['home','Cards'],['people','People'],['inbox','Inbox'],['packs','Summon'],['spin','Premium boxes'],['battle','Battle'],['duel','Duel'],['chat','Chat'],['board','Leaders'],['profile','Profile']);
+const nav=()=>'<nav class="dock">'+[['home','Home'],['inbox','Inbox'],['packs','Summon'],['spin','Boxes'],['battle','Battle'],['duel','Duel'],['chat','Chat'],['people','People'],['board','Leaders'],['profile','Profile']].map(([p,l])=>`<button type="button" class="link" onclick="${p==='inbox'?'openInbox()':`show('${p}')`}">${l}</button>`).join('')+'</nav>';
 const card=c=>`<article class="card"><div><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}" loading="lazy"><b>${esc(c.title)}</b><br><small>Tier ${esc(c.tier)}${c.power?`, level ${c.level}, power ${c.power}`:''}</small><br><small>${(c.abilities||[]).join(', ')}</small></div></article>`;
 const avatarImg=()=>me.avatar?`<img class="av" src="${me.avatar}" alt="Your profile picture">`:'<div class="av"></div>';
 const pages={
-  signup:()=>`<h1>Your bizarre adventure begins</h1><form data-a="signup">${input('username','Username')}${input('email','Email','email')}${input('password','Password (8+ characters)','password')}<button>Sign up</button></form>${links(['login','I have an account'])}`,
+  signup:()=>`<h1>Create your account</h1><form data-a="signup">${input('username','Username')}${input('email','Email','email')}${input('password','Password (8+ characters)','password')}<button>Sign up</button></form>${links(['login','I have an account'])}`,
   login:()=>`<h1>Log in</h1><form data-a="login">${input('username','Username or email')}${input('password','Password','password')}<button>Log in</button></form>${links(['signup','Sign up'],['forgot','Forgot password?'])}`,
   forgot:()=>`<h1>Reset password</h1><form data-a="forgot">${input('email','Email','email')}<button>Send code</button></form>${links(['login','Back to log in'])}`,
   reset:()=>`<h1>Enter your code</h1><form data-a="reset">${input('email','Email','email')}${input('code','6-digit code')}${input('password','New password','password')}<button>Change password</button></form>${links(['forgot','Send a new code'])}`,
@@ -156,7 +110,7 @@ function arena(d,before){
   const side=(team,i,name)=>{const c=team[i],hurt=before&&before[name]>c.hp&&before[name+'i']===i;
     return `<div class="${hurt?'hurt':''}"><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}"><b>${esc(c.title)}</b><div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div><div class="bar"><i style="width:${c.ult}%;background:var(--gold)"></i></div><small>Ultimate ${c.ult}%. ${c.hp}/${c.max} HP, ${team.filter(x=>x.hp).length} left</small></div>`};
   const m=f.me[f.a];
-  const controls=d.over?`<h2>${d.won?'Yare yare… you win!':'Defeat'}</h2>${f.ranked?'':'<p>Practice fight, no coins.</p>'}${d.won?'':'<p><span class="tbc">To be continued</span></p>'}<button onclick="show('${f.live?'duel':'battle'}')">Continue</button>`
+  const controls=d.over?`<h2>${d.won?'You win!':'Defeat'}</h2>${f.ranked?'':'<p>Practice fight, no coins.</p>'}<button onclick="show('${f.live?'duel':'battle'}')">Continue</button>`
     :f.waiting?'<p><b>Move locked in. Waiting for your opponent…</b></p><button class="link" onclick="act({quit:true})">Give up</button>':`<div class="moves">${m.moves.map((v,k)=>`<button onclick="act({move:${k}})" ${m.cd[k]>0||(v[3]==='u'&&m.ult<100)?'disabled':''}>${esc(v[0])}${m.cd[k]>0?` (${m.cd[k]})`:''}</button>`).join('')}<button onclick="act({move:'defend'})">Defend</button></div><p>${f.me.map((c,i)=>i!==f.a&&c.hp?`<button class="link" onclick="act({swap:${i}})">Switch to ${esc(c.title)}</button>`:'').join('')}</p><button class="link" onclick="act({quit:true})">Give up</button>`;
   msg.textContent='';
   app.innerHTML=`<h2>You vs ${esc(f.opp)}</h2><div class="arena ${f.log.some(l=>l.includes('Ultimate'))?'flash':''}">${side(f.me,f.a,'me')}${side(f.foe,f.b,'foe')}</div><p>${f.log.map(esc).join('<br>')}</p>${controls}`;
@@ -210,5 +164,4 @@ async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.te
 async function logout(){await api('logout',{});me=null;show('login')}
 api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
 const plainShow=show;show=p=>{plainShow(p)};
-document.addEventListener('click',e=>{if(e.target.textContent==='Inbox'&&e.target.closest('nav'))openInbox()});
 </script><script src="/ui.js"></script></body></html>

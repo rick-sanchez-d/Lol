@@ -12,7 +12,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
   const change = (name, f) => locked('lock:' + name, async () => { const o = await load(name); f(o); await save(o); });
   const notify = (name, item) => change(name, o => {
     o.inbox = (o.inbox || []).filter(x => !(x.from === item.from && x.type === item.type)).slice(-19);
-    o.inbox.push({ id: crypto.randomBytes(6).toString('hex'), ...item });
+    o.inbox.push({ at: Date.now(), id: crypto.randomBytes(6).toString('hex'), ...item });
   });
   const cardsOf = u => Object.keys(u.owned).filter(x => byUrl.has(x)).map(x => info(u, byUrl.get(x))).sort((a, b) => b.power - a.power).slice(0, 60);
   const dm = (a, b) => 'dm:' + [a, b].sort().join(':');
@@ -74,5 +74,57 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       return res.json({ chat: (await db('LRANGE', key, 0, -1)).map(m => JSON.parse(m)) });
     } else stop('Unknown action.');
     res.json({ ok: true });
+  }));
+
+  // Mail: admin announcements plus player requests
+  const boss = u => !!process.env.ADMIN_USER && u.username === process.env.ADMIN_USER.trim().toLowerCase();
+  const news = async () => (await db('LRANGE', 'news', 0, -1)).map(x => JSON.parse(x));
+  const box = async u => {
+    const m = u.mail || {}, on = (k, id) => has(m[k], id);
+    const all = [...(await news()).map(n => ({ ...n, kind: 'news', from: 'Card Summoners' })),
+      ...(u.inbox || []).map(x => ({ id: x.id, at: x.at, kind: x.type, from: x.from,
+        subject: x.type === 'friend' ? 'Friend request' : x.type === 'trade' ? 'Trade offer' : 'Duel challenge',
+        body: x.type === 'trade' ? `Offers ${byUrl.get(x.give)?.title} for your ${byUrl.get(x.want)?.title}.` : x.type === 'friend' ? 'Wants to be your friend.' : 'Wants to duel you.' }))];
+    return { admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id) }))
+      .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0)) };
+  };
+  app.get('/api/mail', async (req, res) => {
+    try {
+      const sid = (req.headers.cookie || '').match(/sid=([a-f0-9]{64})/)?.[1];
+      const s = JSON.parse(await db('GET', 'sess:' + sid)), u = s && await load(s.name);
+      if (!u || u.version !== s.v) return res.status(401).json({ error: 'Please log in.' });
+      res.json(await box(u));
+    } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load mail.' }); }
+  });
+  app.post('/api/mail', member(async (req, res, u) => {
+    const { do: what, id, title, body, coins, pin } = req.body;
+    const m = u.mail ||= {};
+    for (const k of ['read', 'star', 'hide', 'got']) m[k] ||= [];
+    const add = (k, v) => { if (!m[k].includes(v)) m[k] = [...m[k], v].slice(-200); };
+    if (what === 'send' || what === 'recall') {
+      if (!boss(u)) stop('Only the admin can do that.', 403);
+      if (what === 'send') {
+        if (!text(title, 80) || !text(body, 1000)) stop('Add a subject and a message.');
+        await db('RPUSH', 'news', JSON.stringify({ id: crypto.randomBytes(6).toString('hex'), at: Date.now(), subject: text(title, 80), body: text(body, 1000),
+          coins: Math.min(100000, Math.max(0, Math.floor(Number(coins) || 0))), pin: !!pin }));
+        await db('LTRIM', 'news', -50, -1);
+      } else {
+        const keep = (await news()).filter(n => n.id !== id);
+        await db('DEL', 'news');
+        for (const n of keep) await db('RPUSH', 'news', JSON.stringify(n));
+      }
+    } else {
+      const items = (await box(u)).items;
+      if (what === 'readall') items.forEach(x => add('read', x.id));
+      else if (what === 'read') add('read', String(id));
+      else if (what === 'star') m.star.includes(id) ? m.star = m.star.filter(x => x !== id) : add('star', String(id));
+      else if (what === 'hide') add('hide', String(id));
+      else if (what === 'claim' || what === 'claimall') items.filter(x => x.coins && !x.claimed && (what === 'claimall' || x.id === id))
+        .forEach(x => { u.coins += x.coins; add('got', x.id); add('read', x.id); });
+      else stop('Unknown action.');
+      await save(u);
+    }
+    if (what === 'send' || what === 'recall') await save(u);
+    res.json({ ...(await box(u)), me: view(u) });
   }));
 };
