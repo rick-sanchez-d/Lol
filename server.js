@@ -105,6 +105,7 @@ function namesFor(title) {
   const w = new Set(words(title)), hit = moves.find(([k]) => k.every(x => w.has(x)));
   return ABILITIES.map((a, i) => hit?.[1][i] || a[1]);
 }
+const signature = t => moves.find(([k]) => { const w = words(t); return k.every(x => w.includes(x)); })?.[1][4] || String(t).split(' ')[0] + ' Special';
 function info(u, c) {
   const lv = level(u.xp?.[c.url]);
   return { ...c, level: lv, power: rank(c.tier) * 100 + (lv - 1) * 10, slots: ABILITIES.filter(a => lv >= a[0]).length, abilities: namesFor(c.title).filter((n, i) => lv >= ABILITIES[i][0]) };
@@ -222,7 +223,7 @@ app.post('/api/deck', member(async (req, res, u) => {
 }));
 // Turn-based fights. The server keeps HP and cooldowns so nobody can edit them.
 const fighter = c => ({ title: c.title, url: c.url, max: c.power * 5, hp: c.power * 5, atk: c.power, cd: {}, ult: 0,
-  moves: [['Attack', 1, 0], ['Power strike', 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
+  moves: [['Attack', 1, 0], [signature(c.title), 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
 const ready = (c, k) => !!c.moves[k] && !(c.cd[k] > 0) && (c.moves[k][3] !== 'u' || c.ult >= 100);
 function hit(a, d, k, log) {
   const [name, mult, cool, slot] = a.moves[k];

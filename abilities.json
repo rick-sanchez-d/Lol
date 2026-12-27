@@ -3,13 +3,15 @@
   "Shadow Clone Jutsu",
   "Rasengan",
   "Sage Mode",
-  "Rasenshuriken"
+  "Rasenshuriken",
+  "Uzumaki Barrage"
  ],
  "sasuke uchiha": [
   "Sharingan",
   "Chidori",
   "Amaterasu",
-  "Susanoo"
+  "Susanoo",
+  "Fireball Jutsu"
  ],
  "sakura haruno": [
   "Medical Ninjutsu",
@@ -49,13 +51,15 @@
   "Gum-Gum Pistol",
   "Gear Second",
   "Gear Third",
-  "Gear Fifth"
+  "Gear Fifth",
+  "Gum-Gum Bazooka"
  ],
  "zoro": [
   "Oni Giri",
-  "108 Pound Phoenix",
+  "Tatsumaki",
   "Asura",
-  "King of Hell Three-Sword Style"
+  "King of Hell Three Sword Style",
+  "Lion Song"
  ],
  "sanji": [
   "Collier Shoot",
@@ -64,16 +68,18 @@
   "Ifrit Jambe"
  ],
  "goku": [
-  "Kamehameha",
   "Kaio-ken",
   "Super Saiyan",
-  "Spirit Bomb"
+  "Instant Transmission",
+  "Spirit Bomb",
+  "Kamehameha"
  ],
  "vegeta": [
   "Galick Gun",
   "Super Saiyan",
   "Big Bang Attack",
-  "Final Flash"
+  "Final Flash",
+  "Saiyan Rush"
  ],
  "ichigo kurosaki": [
   "Zangetsu",
@@ -142,10 +148,11 @@
   "Ackerman Power"
  ],
  "levi": [
-  "ODM Gear",
+  "ODM Dash",
   "Spinning Slash",
   "Thunder Spear",
-  "Ackerman Power"
+  "Ackerman Awakening",
+  "Blade Flurry"
  ],
  "edward elric": [
   "Alchemy",
@@ -160,7 +167,9 @@
  "killua": [
   "Rhythm Echo",
   "Lightning Palm",
-  "Godspeed"
+  "Godspeed",
+  "Thunderbolt",
+  "Snake Awakening"
  ],
  "natsu dragneel": [
   "Fire Dragon Roar",
@@ -178,8 +187,11 @@
   "Purgatory Armor"
  ],
  "saitama": [
+  "Normal Punch",
   "Consecutive Normal Punches",
-  "Serious Punch"
+  "Serious Side Hops",
+  "Serious Punch",
+  "Casual Flick"
  ],
  "asta": [
   "Anti-Magic",
@@ -208,5 +220,89 @@
   "Steal",
   "Create Water",
   "Drain Touch"
+ ],
+ "polnareff": [
+  "Armor Off",
+  "Rapier Flurry",
+  "Sword Launch",
+  "Silver Chariot Requiem",
+  "Silver Chariot: Million Pricks"
+ ],
+ "koichi hirose": [
+  "Echoes Act 1: Sound Imprint",
+  "Echoes Act 2: Sizzle",
+  "Echoes Act 3: S-H-I-T!",
+  "Three Freeze",
+  "Echoes: Boing!"
+ ],
+ "dio": [
+  "The World",
+  "Knife Barrage",
+  "Road Roller",
+  "ZA WARUDO: Time Stop",
+  "MUDA MUDA MUDA"
+ ],
+ "jotaro": [
+  "Star Platinum",
+  "Star Finger",
+  "ORA ORA Rush",
+  "Star Platinum: Time Stop",
+  "ORA!"
+ ],
+ "joseph joestar": [
+  "Hermit Purple",
+  "Hamon Overdrive",
+  "Clacker Volley",
+  "Your Next Line Is...",
+  "Hamon Strike"
+ ],
+ "josuke": [
+  "Crazy Diamond",
+  "DORA Rush",
+  "Restoration Trap",
+  "Crazy Diamond Fury",
+  "DORARARA"
+ ],
+ "giorno": [
+  "Gold Experience",
+  "Life Giver",
+  "MUDA Rush",
+  "Gold Experience Requiem",
+  "WRY Strike"
+ ],
+ "gojo": [
+  "Infinity",
+  "Cursed Technique Blue",
+  "Reversal Red",
+  "Unlimited Void",
+  "Hollow Purple"
+ ],
+ "sukuna": [
+  "Dismantle",
+  "Cleave",
+  "Fire Arrow",
+  "Malevolent Shrine",
+  "World Cutting Slash"
+ ],
+ "tanjiro": [
+  "Water Surface Slash",
+  "Water Wheel",
+  "Hinokami Kagura",
+  "Sun Breathing",
+  "Constant Flux"
+ ],
+ "zenitsu": [
+  "Thunderclap and Flash",
+  "Sixfold",
+  "Godspeed",
+  "Flaming Thunder God",
+  "Thunder Breathing"
+ ],
+ "todoroki": [
+  "Ice Wall",
+  "Flashfire Fist",
+  "Heaven-Piercing Ice",
+  "Flashfire: Phosphor",
+  "Half-Cold Half-Hot"
  ]
 }

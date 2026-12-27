@@ -4,3 +4,5 @@ Files: server.js, index.html, package.json, card.json, abilities.json, pack.json
 
 In Vercel you need: Upstash Redis connected (Storage tab). Optional: SMTP_HOST, SMTP_USER, SMTP_PASS for reset emails.
 After deploying, open /gif-test to check GIF cards.
+Admin: sign up in the game first, then add ADMIN_USER=your username in Vercel (Settings, Environment Variables) and redeploy.
+Also upload ui.js and social.js.

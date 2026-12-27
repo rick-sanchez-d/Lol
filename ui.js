@@ -22,26 +22,27 @@ function take(d) {
   const ids = items.map(x => x.id);
   if (seen && items.some(x => !x.read && !seen.includes(x.id))) msg.textContent = 'You have new mail.';
   seen = ids;
+  offerGift();
 }
 const mailDo = async (what, extra = {}) => take(await api('mail', { do: what, ...extra }));
 pages.inbox = () => `${nav()}<h1>Inbox</h1><input placeholder="Search mail" aria-label="Search mail" oninput="query=this.value.toLowerCase();list()"><nav>${['All','News','Gifts','Requests','Starred','Friends', ...(admin ? ['Admin'] : [])].map(f => btn(f, `folder='${f}';list()`)).join('')}</nav><div id="soc">Loading…</div>`;
 function list() {
   const el = box(); if (!el) return;
   if (folder === 'Friends') return el.innerHTML = friends.map(f => `<p>@${esc(f)} ${btn('Profile', `openProfile('${esc(f)}')`)}${btn('Chat', `openChat('${esc(f)}')`)}</p>`).join('') || '<p>No friends yet. Find players under People.</p>';
-  if (folder === 'Admin') return el.innerHTML = `<h2>Send to all players</h2><form onsubmit="send(event)"><input name="title" placeholder="Subject" maxlength="80" required><textarea name="body" placeholder="Message" maxlength="1000" rows="5" required></textarea><input name="coins" type="number" min="0" max="100000" placeholder="Gift coins (optional)"><label><input type="checkbox" name="pin" style="width:auto"> Pin to top</label><button>Send to everyone</button></form>`;
-  const pick = { All: () => true, News: x => x.kind === 'news', Gifts: x => x.coins, Requests: x => x.kind !== 'news', Starred: x => x.star }[folder];
+  if (folder === 'Admin') return el.innerHTML = `<h2>Send to all players</h2><form onsubmit="send(event)"><input name="title" placeholder="Subject" maxlength="80" required><textarea name="body" placeholder="Message" maxlength="1000" rows="5" required></textarea><input name="coins" type="number" min="0" max="100000" placeholder="Gift coins (optional)"><input name="card" placeholder="Gift card: exact name (optional)"><label><input type="checkbox" name="pin" style="width:auto"> Pin to top</label><button>Send to everyone</button></form>`;
+  const pick = { All: () => true, News: x => x.kind === 'news', Gifts: x => x.gift, Requests: x => x.kind !== 'news', Starred: x => x.star }[folder];
   const shown = items.filter(x => pick(x) && (x.subject + x.body + x.from).toLowerCase().includes(query));
-  el.innerHTML = `<p>${btn('Mark all read', "run(async()=>{await mailDo('readall');list()})")}${items.some(x => x.coins && !x.claimed) ? btn('Claim all gifts', 'claimGift()') : ''}</p>` + (shown.map(x => `<button class="row ${x.read ? '' : 'new'}" onclick="openMail('${x.id}')"><span class="dot">${esc(x.from[0].toUpperCase())}</span><span class="t"><b>${esc(x.from)}</b><em>${x.pin ? '📌 ' : ''}${x.star ? '★ ' : ''}${x.coins && !x.claimed ? '🎁 ' : ''}${esc(x.subject)}</em>${esc(x.body)}</span><small>${when(x.at)}</small></button>`).join('') || '<p>Nothing here yet.</p>');
+  el.innerHTML = `<p>${btn('Mark all read', "run(async()=>{await mailDo('readall');list()})")}${items.some(x => x.gift && !x.claimed) ? btn('Claim all gifts', 'claimGift()') : ''}</p>` + (shown.map(x => `<button class="row ${x.read ? '' : 'new'}" onclick="openMail('${x.id}')"><span class="dot">${esc(x.from[0].toUpperCase())}</span><span class="t"><b>${esc(x.from)}</b><em>${x.pin ? '📌 ' : ''}${x.star ? '★ ' : ''}${x.gift && !x.claimed ? '🎁 ' : ''}${esc(x.subject)}</em>${esc(x.body)}</span><small>${when(x.at)}</small></button>`).join('') || '<p>Nothing here yet.</p>');
 }
 function openMail(id) { run(async () => {
   await mailDo('read', { id }); const x = items.find(i => i.id === id); if (!x) return list();
   const c = `'${x.id}'`;
   box().innerHTML = `${btn('Back', 'list()')}<article class="paper"><h2>${esc(x.subject)}</h2><small>From ${esc(x.from)} ${when(x.at)}</small><p style="white-space:pre-wrap">${esc(x.body)}</p>
-  ${x.coins ? (x.claimed ? '<p>Gift claimed.</p>' : `<button onclick="claimGift(${c})">Claim ${x.coins} coins</button>`) : ''}
+  ${x.art.length ? `<div class="cards">${x.art.map(card).join('')}</div>` : ''}${x.gift ? (x.claimed ? '<p>Gift claimed.</p>' : `<button onclick="claimGift(${c})">Claim gift${x.coins ? ' + ' + x.coins + ' coins' : ''}</button>`) : ''}
   ${x.kind === 'news' ? '' : `${btn('Accept', `answer(${c},true,'${x.kind}')`)}${btn('Decline', `answer(${c},false)`)}`}
   <p>${btn(x.star ? 'Unstar' : 'Star', `run(async()=>{await mailDo('star',{id:${c}});openMail(${c})})`)}${x.kind === 'news' ? btn('Delete', `run(async()=>{await mailDo('hide',{id:${c}});list()})`) : ''}${admin && x.kind === 'news' ? btn('Recall for everyone', `run(async()=>{await mailDo('recall',{id:${c}});list()})`) : ''}</p></article>`;
 }); }
-function claimGift(id) { run(async () => { const before = me.coins; await mailDo(id ? 'claim' : 'claimall', { id }); list(); msg.textContent = `Claimed ${me.coins - before} coins.`; }); }
+function claimGift(id) { run(async () => { const before = me.coins; await mailDo(id ? 'claim' : 'claimall', { id }); list(); msg.textContent = 'Gift claimed. Check your cards.'; }); }
 function send(e) { e.preventDefault(); const f = e.target; run(async () => { await mailDo('send', Object.fromEntries(new FormData(f))); f.reset(); msg.textContent = 'Sent to all players.'; }); }
 function openInbox() { run(async () => {
   show('inbox'); friends = (await social('inbox')).friends; take(await api('mail')); show('inbox'); list();
@@ -68,3 +69,49 @@ const setTheme = t => { document.documentElement.dataset.theme = t; try { localS
 try { setTheme(localStorage.theme || 'dark'); } catch {}
 document.getElementById('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
 let toastTimer; new MutationObserver(() => { clearTimeout(toastTimer); toastTimer = setTimeout(() => msg.textContent = '', 4000); }).observe(msg, { childList: true });
+
+// Christmas gift pop-up
+const later = new Set();
+function offerGift() {
+  const x = items.find(i => i.gift && !i.claimed && !later.has(i.id));
+  if (!x || document.getElementById('gift') || document.getElementById('dm') || app.querySelector('.arena')) return;
+  const el = document.createElement('div'); el.id = 'gift';
+  el.innerHTML = `<div class="rays"></div><div class="pop"><h1>${esc(x.subject)}</h1><p>From admin</p><div class="duo">${x.art.map(card).join('')}</div>${x.coins ? `<p>${x.coins} coins</p>` : ''}<button id="now">Claim</button> <button class="link" id="wait">Claim later</button></div>`;
+  document.body.append(el); beep(880);
+  el.querySelector('#wait').onclick = () => { later.add(x.id); el.remove(); msg.textContent = 'Saved in Inbox, under Gifts.'; };
+  el.querySelector('#now').onclick = () => run(async () => { await mailDo('claim', { id: x.id }); el.remove(); show('home'); msg.textContent = 'Gift claimed. Merry Christmas!'; beep(1320); });
+}
+// Sound and vibration
+let sound = true, audio;
+function beep(hz) { if (!sound) return; try { audio ||= new AudioContext(); const o = audio.createOscillator(), g = audio.createGain(); o.frequency.value = hz; g.gain.setValueAtTime(0.08, audio.currentTime); g.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + 0.3); o.connect(g).connect(audio.destination); o.start(); o.stop(audio.currentTime + 0.3); } catch {} }
+document.getElementById('theme').insertAdjacentHTML('beforebegin', '<button class="link" id="mute" aria-label="Sound">🔊</button>');
+document.getElementById('mute').onclick = e => { sound = !sound; e.target.textContent = sound ? '🔊' : '🔇'; };
+// Skill cut-ins, damage numbers, VS intro
+let lastFx = '', wasFighting = false;
+const kind = n => /time|world|warudo/i.test(n) ? 'time' : /fire|flame|flash|amaterasu|sun/i.test(n) ? 'fire' : /thunder|lightning|chidori|godspeed/i.test(n) ? 'volt' : /ice|freeze|water/i.test(n) ? 'ice' : /slash|sword|rapier|blade|cleave/i.test(n) ? 'slash' : 'burst';
+function overlay(cls, html, ms) { const el = document.createElement('div'); el.className = 'fx ' + cls; el.innerHTML = html; document.body.append(el); setTimeout(() => el.remove(), ms); }
+const plainArena = arena;
+arena = (d, before) => {
+  plainArena(d, before);
+  const f = d.fight, all = [...f.me, ...f.foe], key = f.log.join() + all.map(c => c.hp);
+  if (key === lastFx) return; lastFx = key;
+  if (f.log[0] === 'Fight!') return overlay('vs', `<b>${esc(f.me[f.a].title)}</b><h1>VS</h1><b>${esc(f.foe[f.b].title)}</b>`, 1500);
+  let wait = 0;
+  f.log.forEach(line => {
+    const c = all.find(x => line.startsWith(x.title + ' used ')); if (!c) return;
+    const rest = line.slice(c.title.length + 6), cut = rest.lastIndexOf(': '), name = rest.slice(0, cut).replace('Ultimate: ', ''), hit = rest.slice(cut + 2);
+    setTimeout(() => { overlay(kind(name), `<img src="${esc(c.url)}" alt=""><h1>${esc(name)}</h1><p>${esc(hit)}</p>`, 1300); beep(kind(name) === 'time' ? 110 : 440); navigator.vibrate?.(80); }, wait);
+    wait += 1350;
+  });
+};
+// Lobby, card filters, duel friends, chat bubbles
+const plainHome = pages.home;
+pages.home = () => nav() + `<div class="lobby">${[['battle','⚔️','Play match'],['duel','🤝','Live duel'],['packs','🎴','Summon'],['spin','🎁','Boxes']].map(([p, i, l]) => `<button onclick="show('${p}')"><span>${i}</span>${l}</button>`).join('')}</div><div class="chips"><b>🪙 ${me.coins}</b><b>⭐ Level ${me.level}</b><b>💎 ${me.points}</b><b>⏳ <i id="reset"></i></b></div><input placeholder="Search your cards" aria-label="Search your cards" oninput="sift(this.value)">` + plainHome().replace(nav(), '');
+function sift(q) { app.querySelectorAll('.cards>div').forEach(e => e.hidden = !e.textContent.toLowerCase().includes(q.toLowerCase())); }
+setInterval(() => { const el = document.getElementById('reset'); if (el) { const s = 86400 - Math.floor(Date.now() / 1000) % 86400; el.textContent = `${Math.floor(s / 3600)}h ${Math.floor(s % 3600 / 60)}m`; } }, 1000);
+const lastShow = show;
+show = p => { lastShow(p); if (p === 'duel') run(async () => { const f = (await social('inbox')).friends; app.querySelector('#pvp').insertAdjacentHTML('beforebegin', '<h2>Friends</h2>' + (f.map(n => `<button class="row" onclick="challenge('${esc(n)}')"><span class="dot">${esc(n[0].toUpperCase())}</span><span class="t"><b>${esc(n)}</b></span>⚔️</button>`).join('') || '<p>Add friends under People.</p>')); }); };
+function challenge(n) { run(async () => { await api('pvp', { action: 'challenge', opponent: n }); msg.textContent = 'Challenge sent to ' + n + '.'; }); }
+drawChat = l => { const el = document.getElementById('chat'); if (!el) return; el.innerHTML = l.map(m => `<p class="bub ${m.user === me.username ? 'mine' : ''}"><small>${esc(m.name)}</small><br>${esc(m.msg)}</p>`).join('') || 'No messages yet.'; el.scrollTop = el.scrollHeight; };
+document.body.insertAdjacentHTML('beforeend', '<div id="snow" aria-hidden="true">' + Array.from({ length: 24 }, (_, i) => `<i style="left:${i * 37 % 100}%;animation-delay:-${i % 9}s;animation-duration:${7 + i % 5}s">❄</i>`).join('') + '</div>');
+if (me) show('home');

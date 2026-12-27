@@ -81,11 +81,12 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
   const news = async () => (await db('LRANGE', 'news', 0, -1)).map(x => JSON.parse(x));
   const box = async u => {
     const m = u.mail || {}, on = (k, id) => has(m[k], id);
-    const all = [...(await news()).map(n => ({ ...n, kind: 'news', from: 'Card Summoners' })),
+    const xmas = { id: 'xmas2026', at: Date.parse('2026-12-25'), pin: true, subject: 'Merry Christmas! 2 epic cards', body: 'A Christmas gift from the admin: Polnareff and Koichi.', cards: ['https://asapi.shoob.gg/site/api/cardr/60b5b0c08310a4941e09a3bc', 'https://asapi.shoob.gg/site/api/cardr/60b5b0c08310a4941e09a31c'] };
+    const all = [...[xmas, ...(await news())].map(n => ({ ...n, kind: 'news', from: 'Card Summoners' })),
       ...(u.inbox || []).map(x => ({ id: x.id, at: x.at, kind: x.type, from: x.from,
         subject: x.type === 'friend' ? 'Friend request' : x.type === 'trade' ? 'Trade offer' : 'Duel challenge',
         body: x.type === 'trade' ? `Offers ${byUrl.get(x.give)?.title} for your ${byUrl.get(x.want)?.title}.` : x.type === 'friend' ? 'Wants to be your friend.' : 'Wants to duel you.' }))];
-    return { admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id) }))
+    return { admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id), gift: !!(x.coins || x.cards), art: (x.cards || []).map(c => byUrl.get(c)).filter(Boolean) }))
       .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0)) };
   };
   app.get('/api/mail', async (req, res) => {
@@ -97,7 +98,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
     } catch (e) { console.error(e); res.status(500).json({ error: 'Could not load mail.' }); }
   });
   app.post('/api/mail', member(async (req, res, u) => {
-    const { do: what, id, title, body, coins, pin } = req.body;
+    const { do: what, id, title, body, coins, pin, card } = req.body;
     const m = u.mail ||= {};
     for (const k of ['read', 'star', 'hide', 'got']) m[k] ||= [];
     const add = (k, v) => { if (!m[k].includes(v)) m[k] = [...m[k], v].slice(-200); };
@@ -105,7 +106,9 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       if (!boss(u)) stop('Only the admin can do that.', 403);
       if (what === 'send') {
         if (!text(title, 80) || !text(body, 1000)) stop('Add a subject and a message.');
-        await db('RPUSH', 'news', JSON.stringify({ id: crypto.randomBytes(6).toString('hex'), at: Date.now(), subject: text(title, 80), body: text(body, 1000),
+        const found = card && [...byUrl.values()].filter(c => c.title.toLowerCase() === text(card, 80).toLowerCase()).pop();
+        if (card && !found) stop('No card has that exact name.');
+        await db('RPUSH', 'news', JSON.stringify({ cards: found ? [found.url] : undefined, id: crypto.randomBytes(6).toString('hex'), at: Date.now(), subject: text(title, 80), body: text(body, 1000),
           coins: Math.min(100000, Math.max(0, Math.floor(Number(coins) || 0))), pin: !!pin }));
         await db('LTRIM', 'news', -50, -1);
       } else {
@@ -119,8 +122,8 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       else if (what === 'read') add('read', String(id));
       else if (what === 'star') m.star.includes(id) ? m.star = m.star.filter(x => x !== id) : add('star', String(id));
       else if (what === 'hide') add('hide', String(id));
-      else if (what === 'claim' || what === 'claimall') items.filter(x => x.coins && !x.claimed && (what === 'claimall' || x.id === id))
-        .forEach(x => { u.coins += x.coins; add('got', x.id); add('read', x.id); });
+      else if (what === 'claim' || what === 'claimall') items.filter(x => x.gift && !x.claimed && (what === 'claimall' || x.id === id))
+        .forEach(x => { u.coins += x.coins || 0; (x.cards || []).forEach(c => u.owned[c] = (u.owned[c] || 0) + 1); add('got', x.id); add('read', x.id); });
       else stop('Unknown action.');
       await save(u);
     }
