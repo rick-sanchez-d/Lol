@@ -1,4 +1,17 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+// Private messages are stored encrypted (AES-256-GCM)
+const secret = require('crypto').createHash('sha256').update(process.env.CHAT_KEY || process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN || 'local').digest();
+function seal(msg, chat) {
+  const nc = require('crypto'), iv = nc.randomBytes(12), c = nc.createCipheriv('aes-256-gcm', secret, iv).setAAD(Buffer.from(chat));
+  const data = Buffer.concat([c.update(msg, 'utf8'), c.final()]);
+  return Buffer.concat([iv, c.getAuthTag(), data]).toString('base64');
+}
+function unseal(value, chat) {
+  try {
+    const b = Buffer.from(value, 'base64'), d = require('crypto').createDecipheriv('aes-256-gcm', secret, b.subarray(0, 12)).setAAD(Buffer.from(chat)).setAuthTag(b.subarray(12, 28));
+    return Buffer.concat([d.update(b.subarray(28)), d.final()]).toString('utf8');
+  } catch { return '(message cannot be read)'; }
+}
 module.exports = ({ app, db, member, load, save, view, stop, locked, text, info, byUrl }) => {
   const ui = fs.readFileSync(path.join(__dirname, 'ui.js'), 'utf8');
   app.get('/ui.js', (req, res) => res.type('js').send(ui));
@@ -76,14 +89,24 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
     } else if (action === 'trade') {
       if (!u.owned[mine] || !o.owned[theirs]) stop('Choose a card you own and one they own.');
       await notify(o.username, { type: 'trade', from: u.username, give: mine, want: theirs });
-    } else if (action === 'chat' || action === 'say') {
+    } else if (['chat', 'say', 'coins'].includes(action)) {
       if (!has(u.friends, o.username)) stop('Add each other as friends to chat.');
       const key = dm(u.username, o.username);
-      if (action === 'say') {
-        if (!text(msg, 300)) stop('Type a message.');
-        await db('RPUSH', key, JSON.stringify({ at: Date.now(), from: u.username, msg: text(msg, 300) })); await db('LTRIM', key, -50, -1);
+      let line = text(msg, 300);
+      if (action === 'coins') {
+        const n = Math.floor(Number(req.body.amount)), date = new Date().toISOString().slice(0, 10);
+        if (u.gifted?.date !== date) u.gifted = { date, total: 0 };
+        if (!(n >= 1) || u.gifted.total + n > 500) stop(`You can send ${500 - u.gifted.total} more coins today.`);
+        if (u.coins < n) stop('Not enough coins.');
+        u.coins -= n; u.gifted.total += n; await save(u);
+        await change(o.username, x => x.coins += n);
+        line = `🪙 Sent ${n} coins`;
       }
-      return res.json({ chat: (await db('LRANGE', key, 0, -1)).map(m => JSON.parse(m)) });
+      if (action !== 'chat') {
+        if (!line) stop('Type a message.');
+        await db('RPUSH', key, JSON.stringify({ at: Date.now(), from: u.username, e: seal(line, key) })); await db('LTRIM', key, -50, -1);
+      }
+      return res.json({ chat: (await db('LRANGE', key, 0, -1)).map(x => JSON.parse(x)).map(m => ({ at: m.at, from: m.from, msg: m.e ? unseal(m.e, key) : m.msg })) });
     } else stop('Unknown action.');
     res.json({ ok: true });
   }));

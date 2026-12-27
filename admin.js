@@ -99,7 +99,7 @@ module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
         ban: u => { u.banned = true; u.version++; }, unban: u => u.banned = false, mute: u => u.muted = true, unmute: u => u.muted = false,
         rename: u => u.name = v || u.username, clearprofile: u => { u.bio = ''; u.avatar = ''; u.name = u.username; },
         logout: u => u.version++, password: u => { u.hash = hash; u.version++; },
-        resetdaily: u => { u.claimed = ''; delete u.day; }, resetlogin: u => delete u.login, resetboxes: u => delete u.box50,
+        resetdaily: u => { u.claimed = ''; delete u.day; }, resetlogin: u => delete u.login, resetboxes: u => delete u.box4,
         resetranks: u => { u.ai = 0; u.pvp = 0; }, cleardeck: u => u.deck = [], clearinbox: u => u.inbox = []
       };
       if (b.do === 'delete') {

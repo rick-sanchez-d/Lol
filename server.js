@@ -5,7 +5,7 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '200kb' }));
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const rank = t => ({ S: 7 })[t] || Number(t) || 1;
-const byUrl = new Map(require('./card.json').map(c => [c.url, c]));
+const byUrl = new Map(require('./card.json').filter(c => c.tier !== 'S' && !/\.gif($|\?)/i.test(c.url)).map(c => [c.url, c]));
 const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
 app.get('/', (req, res) => res.type('html').send(page));
@@ -17,9 +17,9 @@ async function still(url, anim) {
   // GIF cards stay animated, but small: 160px wide, low quality, at most 30 frames
   const sharp = require('sharp'), opts = { limitInputPixels: false };
   const frames = (await sharp(input, opts).metadata()).pages || 1;
-  const moving = anim && frames > 1, keep = Math.min(frames, 12);
-  const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 140, withoutEnlargement: true });
-  const out = moving ? await small.webp({ quality: 25, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 45 }).toBuffer();
+  const moving = false, keep = Math.min(frames, 12);
+  const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 360, withoutEnlargement: true });
+  const out = moving ? await small.webp({ quality: 25, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 75 }).toBuffer();
   return Object.assign(out, { type: moving ? 'webp' : 'jpeg', info: `Original ${(input.length / 1e6).toFixed(1)} MB, ${frames} frames. Small version ${(out.length / 1000).toFixed(0)} KB, ${keep} frames.` });
 }
 app.get('/img', async (req, res) => {
@@ -440,30 +440,36 @@ app.post('/api/release', member(async (req, res, u) => {
   } else u.owned[url]--;
   u.coins += 5; await save(u); res.json(view(u));
 }));
-// Premium boxes: 10 cards per spin. Drawn cards leave your box until it empties.
-const shop = require('./pack.json');
+// Boxes change every 4 days: 4 tier 5 cards hidden among 46 lower cards
+const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 2000;
+function boxFor(period, id) {
+  const pick = (tier, from, n) => (tiers[tier] || []).map(c => [sha(period + c.url), c.url]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(from, from + n).map(x => x[1]);
+  return { featured: pick(5, id * 4, 4), standard: [...pick(1, id * 35, 35), ...pick(2, id * 8, 8), ...pick(3, id * 3, 3)] };
+}
 app.post('/api/spin', member(async (req, res, u) => {
-  const p = shop.packs[Number(req.body.id) || 0];
-  if (!p) stop('No such box.');
-  const all = [...p.featured, ...p.standard];
-  u.box50 ||= {}; u.xp ||= {};
-  let gone = (u.box50[p.id] || []).filter(x => all.includes(x)), got;
+  const period = Math.floor(Date.now() / PERIOD), id = Number(req.body.id) || 0;
+  if (!BOXES[id]) stop('No such box.');
+  const p = boxFor(period, id), all = [...p.featured, ...p.standard];
+  if (u.box4?.period !== period) u.box4 = { period };
+  u.xp ||= {};
+  const gone = u.box4[id] || []; let got;
   if (!req.body.look) {
-    if (u.coins < shop.cost) stop(`A spin costs ${shop.cost} coins.`);
-    u.coins -= shop.cost;
+    if (gone.length >= all.length) stop('This box is finished. New cards arrive when the timer ends.');
+    if (u.coins < COST) stop(`A spin costs ${COST} coins.`);
+    u.coins -= COST;
     const urls = [];
-    if (gone.length >= all.length) stop('This box is finished.');
     while (urls.length < 10 && gone.length < all.length) {
       const url = any(all.filter(x => !gone.includes(x)));
       gone.push(url); urls.push(url);
       if (u.owned[url]) u.xp[url] = (u.xp[url] || 0) + 100;
       u.owned[url] = (u.owned[url] || 0) + 1;
     }
-    day(u).open = true; u.box50[p.id] = gone; got = urls.map(x => info(u, byUrl.get(x)));
+    day(u).open = true; u.box4[id] = gone; got = urls.map(x => info(u, byUrl.get(x)));
     await save(u);
   }
-  res.json({ ...view(u), got, box: { id: p.id, name: p.name, cost: shop.cost, left: all.filter(x => !gone.includes(x)).length,
-    names: shop.packs.map(x => x.name), featured: p.featured.map(x => ({ ...byUrl.get(x), taken: gone.includes(x) })), pool: all } });
+  const hours = Math.ceil(((period + 1) * PERIOD - Date.now()) / 36e5);
+  res.json({ ...view(u), got, box: { id, name: `${BOXES[id]} Box (${Math.floor(hours / 24)}d ${hours % 24}h left)`, cost: COST, left: all.filter(x => !gone.includes(x)).length,
+    names: BOXES, featured: p.featured.map(x => ({ ...byUrl.get(x), taken: gone.includes(x) })), pool: all } });
 }));
 app.post('/api/release-dupes', member(async (req, res, u) => {
   let n = 0;
