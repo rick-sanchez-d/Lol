@@ -67,7 +67,7 @@ form{gap:14px}:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style></head><body><span class="go" style="left:2px;top:30%">ゴ</span><span class="go" style="right:4px;top:45%;animation-delay:.4s">ゴ</span><span class="go" style="left:8px;bottom:8%;animation-delay:.8s">ゴ</span><main><div class="logo">Card Summoners</div><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>'/img?q=mid&u='+encodeURIComponent(u);
+const pic=u=>'/img?q=anim&u='+encodeURIComponent(u);
 // If the server can't make a still, the phone draws the GIF's first frame on a canvas
 document.addEventListener('error',e=>{
   const i=e.target,url=i.dataset&&i.dataset.o;

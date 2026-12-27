@@ -14,18 +14,20 @@ async function still(url) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
   if (!r.ok) throw Error('Card host answered ' + r.status);
   const input = Buffer.from(await r.arrayBuffer());
-  // Use a middle frame: some animated cards start on an empty one
+  // GIF cards stay animated, but small: 160px wide, low quality, at most 30 frames
   const sharp = require('sharp'), opts = { limitInputPixels: false };
   const frames = (await sharp(input, opts).metadata()).pages || 1;
-  const jpg = await sharp(input, { ...opts, page: Math.floor(frames / 2) })
-    .resize({ width: 200, withoutEnlargement: true }).flatten().jpeg({ quality: 45, mozjpeg: true }).toBuffer();
-  return Object.assign(jpg, { info: `Card file ${(input.length / 1e6).toFixed(1)} MB, ${frames} frames, small picture ${(jpg.length / 1000).toFixed(0)} KB` });
+  const moving = frames > 1, keep = Math.min(frames, 30);
+  const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 160, withoutEnlargement: true });
+  const out = moving ? await small.webp({ quality: 30, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 45 }).toBuffer();
+  return Object.assign(out, { type: moving ? 'webp' : 'jpeg', info: `Original ${(input.length / 1e6).toFixed(1)} MB, ${frames} frames. Small version ${(out.length / 1000).toFixed(0)} KB, ${keep} frames.` });
 }
 app.get('/img', async (req, res) => {
   const url = String(req.query.u);
   if (!byUrl.has(url)) return res.status(404).end();
   try {
-    res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000').type('jpg').send(await still(url));
+    const pic = await still(url);
+    res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000').type(pic.type).send(pic);
   } catch (e) {
     console.error('Card image failed:', url, e.message);
     res.set('Cache-Control', 'no-store');
@@ -37,7 +39,7 @@ app.get('/gif-test', async (req, res) => {
   const url = [...byUrl.keys()].find(u => u.endsWith('1602345207704.gif')) || [...byUrl.keys()].find(u => u.endsWith('.gif'));
   try {
     const jpg = await still(url);
-    res.type('html').send(`<p>GIF test passed. ${jpg.info}</p><img src="data:image/jpeg;base64,${jpg.toString('base64')}">`);
+    res.type('html').send(`<p>GIF test passed. ${jpg.info}</p><img src="data:image/${jpg.type};base64,${jpg.toString('base64')}">`);
   }
   catch (e) { res.status(500).type('text').send('GIF test failed: ' + e.message + (e.cause ? ' (' + e.cause.message + ')' : '')); }
 });
