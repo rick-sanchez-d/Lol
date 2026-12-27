@@ -10,14 +10,14 @@ const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
 app.get('/', (req, res) => res.type('html').send(page));
 // One still frame per card (Sharp reads only the first GIF frame), cached by Vercel
-async function still(url) {
+async function still(url, anim) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
   if (!r.ok) throw Error('Card host answered ' + r.status);
   const input = Buffer.from(await r.arrayBuffer());
   // GIF cards stay animated, but small: 160px wide, low quality, at most 30 frames
   const sharp = require('sharp'), opts = { limitInputPixels: false };
   const frames = (await sharp(input, opts).metadata()).pages || 1;
-  const moving = frames > 1, keep = Math.min(frames, 12);
+  const moving = anim && frames > 1, keep = Math.min(frames, 12);
   const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 140, withoutEnlargement: true });
   const out = moving ? await small.webp({ quality: 25, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 45 }).toBuffer();
   return Object.assign(out, { type: moving ? 'webp' : 'jpeg', info: `Original ${(input.length / 1e6).toFixed(1)} MB, ${frames} frames. Small version ${(out.length / 1000).toFixed(0)} KB, ${keep} frames.` });
@@ -26,19 +26,19 @@ app.get('/img', async (req, res) => {
   const url = String(req.query.u);
   if (!byUrl.has(url)) return res.status(404).end();
   try {
-    const pic = await still(url);
+    const pic = await still(url, req.query.a === '1');
     res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000').type(pic.type).send(pic);
   } catch (e) {
     console.error('Card image failed:', url, e.message);
     res.set('Cache-Control', 'no-store');
-    if (/\.gif$/i.test(url)) res.status(502).end(); else res.redirect(url);
+    res.status(502).end();
   }
 });
 // Open /gif-test on your site to see whether GIF cards can be converted
 app.get('/gif-test', async (req, res) => {
   const url = [...byUrl.keys()].find(u => u.endsWith('1602345207704.gif')) || [...byUrl.keys()].find(u => u.endsWith('.gif'));
   try {
-    const jpg = await still(url);
+    const jpg = await still(url, true);
     res.type('html').send(`<p>GIF test passed. ${jpg.info}</p><img src="data:image/${jpg.type};base64,${jpg.toString('base64')}">`);
   }
   catch (e) { res.status(500).type('text').send('GIF test failed: ' + e.message + (e.cause ? ' (' + e.cause.message + ')' : '')); }
@@ -106,9 +106,11 @@ function namesFor(title) {
   return ABILITIES.map((a, i) => hit?.[1][i] || a[1]);
 }
 const signature = t => moves.find(([k]) => { const w = words(t); return k.every(x => w.includes(x)); })?.[1][4] || String(t).split(' ')[0] + ' Special';
+const SCALE = [[2.4, /broly|zeno|beerus|whis|goku|vegeta|jiren|saitama|rimuru|anos/i], [2, /frieza|gohan|trunks|piccolo|cell|buu|madara|kaguya|aizen|yhwach|gojo|sukuna/i], [1.6, /naruto|sasuke|ichigo|meliodas|escanor|dio|jotaro|giorno/i], [1.3, /luffy|zoro|shanks|kaido|itachi|kakashi|asta|yuno|all might|deku|levi/i], [1.15, /polnareff|koichi|killua|todoroki|tanjiro|zenitsu/i]];
+const scale = t => SCALE.find(([, r]) => new RegExp('\\b(' + r.source + ')\\b', 'i').test(t))?.[0] || 1;
 function info(u, c) {
   const lv = level(u.xp?.[c.url]);
-  return { ...c, level: lv, power: rank(c.tier) * 100 + (lv - 1) * 10, slots: ABILITIES.filter(a => lv >= a[0]).length, abilities: namesFor(c.title).filter((n, i) => lv >= ABILITIES[i][0]) };
+  return { ...c, level: lv, power: Math.round((300 + rank(c.tier) * 40 + (lv - 1) * 8) * scale(c.title)), slots: ABILITIES.filter(a => lv >= a[0]).length, abilities: namesFor(c.title).filter((n, i) => lv >= ABILITIES[i][0]) };
 }
 function reward(u, team, won) {
   u.xp ||= {};
@@ -154,6 +156,7 @@ app.post('/api/signup', wrap(async (req, res) => {
     wins: 0, losses: 0, favorite: '', deck: [], claimed: '', owned: Object.fromEntries([1, 1, 1, 1, 2].map(t => [any(tiers[t]).url, 1])) };
   if (!await db('SET', 'email:' + email, username, 'NX')) stop('That email already has an account.');
   if (!await db('SET', 'user:' + username, JSON.stringify(u), 'NX')) { await db('DEL', 'email:' + email); stop('Username is taken.'); }
+  await db('ZADD', 'players', Date.now(), username);
   await start(res, u);
 }));
 app.post('/api/login', wrap(async (req, res) => {
@@ -161,6 +164,8 @@ app.post('/api/login', wrap(async (req, res) => {
   const who = mail_(req.body.username);
   const u = await load(who.includes('@') ? await db('GET', 'email:' + who) : who);
   if (!u || !await bcrypt.compare(String(req.body.password || ''), u.hash)) stop('Wrong username or password.');
+  if (u.banned) stop('This account is banned.', 403);
+  await db('ZADD', 'players', Date.now(), u.username);
   await start(res, u);
 }));
 app.post('/api/logout', wrap(async (req, res) => { await db('DEL', 'sess:' + sid(req)); res.clearCookie('sid', cookie).json({}); }));
@@ -204,7 +209,8 @@ app.post('/api/daily', member(async (req, res, u) => {
   if (u.claimed === today()) stop('Already claimed today.');
   const yesterday = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   u.streak = u.claimed === yesterday ? (u.streak || 0) + 1 : 1;
-  u.claimed = today(); u.coins += (level(u.pxp) >= 3 ? 300 : 200) + Math.min(u.streak - 1, 6) * 100; await save(u); res.json(view(u));
+  u.claimed = today(); u.coins += (level(u.pxp) >= 3 ? 300 : 200) + Math.min(u.streak - 1, 6) * 100;
+  if (JSON.parse(await db('GET', 'event'))?.double) u.coins += 200; await save(u); res.json(view(u));
 }));
 app.post('/api/pack', member(async (req, res, u) => {
   const premium = !!req.body.premium, cost = premium ? 300 : 100;
@@ -223,18 +229,30 @@ app.post('/api/deck', member(async (req, res, u) => {
 }));
 // Turn-based fights. The server keeps HP and cooldowns so nobody can edit them.
 const fighter = c => ({ title: c.title, url: c.url, max: c.power * 5, hp: c.power * 5, atk: c.power, cd: {}, ult: 0,
-  moves: [['Attack', 1, 0], [signature(c.title), 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
+  power: c.power, stun: 0, burn: 0, bleed: 0, combo: 0,
+  moves: [['Attack', 1, 0], [signature(c.title), 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Charge', 0, 2, 'c'], ['Heal', 0, 99, 'h'], ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
 const ready = (c, k) => !!c.moves[k] && !(c.cd[k] > 0) && (c.moves[k][3] !== 'u' || c.ult >= 100);
 function hit(a, d, k, log) {
-  const [name, mult, cool, slot] = a.moves[k];
-  const dodge = slot !== 'u' && Math.random() < 0.06, crit = Math.random() < 0.12;
-  const dmg = dodge ? 0 : Math.round(a.atk * mult * (0.85 + Math.random() * 0.3) * (crit ? 1.5 : 1) * (d.guard ? 0.5 : 1));
+  const [name, mult, cool, slot] = a.moves[k], say = t => log.push(`${a.title} used ${name}: ${t}`);
+  for (const [s, part] of [['burn', 0.05], ['bleed', 0.04]]) if (a[s] > 0) { a[s]--; a.hp = Math.max(1, a.hp - Math.round(a.max * part)); log.push(`${a.title} takes ${s} damage`); }
+  if (a.stun) { a.stun = 0; log.push(`${a.title} is stunned and cannot move`); return; }
+  if (cool) a.cd[k] = cool + 1;
+  if (slot === 'c') { a.charged = true; a.ult = Math.min(100, a.ult + 30); return say('next hit is stronger'); }
+  if (slot === 'h') { a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.3)); return say('health restored'); }
+  const gap = Math.min(1.7, Math.max(0.6, Math.sqrt(a.power / d.power)));
+  const dodge = slot !== 'u' && Math.random() < 0.06 / gap, crit = Math.random() < 0.12 * gap;
+  const bonus = (a.charged ? 1.6 : 1) * (1 + Math.min(a.combo, 5) * 0.06) * (a.hp < a.max * 0.3 ? 1.2 : 1) * (d.hp < d.max * 0.25 ? 1.25 : 1);
+  const dmg = dodge ? 0 : Math.round(a.atk * gap * mult * bonus * (0.9 + Math.random() * 0.2) * (crit ? 1.5 : 1) * (d.guard ? 0.5 : 1));
   a.ult = slot === 'u' ? 0 : Math.min(100, a.ult + 25); d.ult = Math.min(100, d.ult + 15);
-  d.hp = Math.max(0, d.hp - dmg);
+  d.hp = Math.max(0, d.hp - dmg); a.charged = false; a.combo = dodge ? 0 : a.combo + 1;
   if (slot === 0) d.atk = Math.round(d.atk * 0.9);
   if (slot === 2) a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.2));
-  if (cool) a.cd[k] = cool + 1;
-  log.push(`${a.title} used ${name}: ${dodge ? 'dodged!' : dmg + ' damage' + (crit ? ', critical hit!' : '')}`);
+  say(dodge ? 'dodged!' : dmg + ' damage' + (crit ? ', critical hit!' : ''));
+  if (dodge) return;
+  if (/time|freeze|void/i.test(name) && Math.random() < 0.5) { d.stun = 1; log.push(`${d.title} is stunned`); }
+  if (/fire|flame|flash|amaterasu/i.test(name)) d.burn = 3;
+  if (/slash|sword|rapier|blade|cleave/i.test(name)) d.bleed = 3;
+  if (d.guard && d.hp && Math.random() < 0.25) { const back = Math.round(dmg * 0.4); a.hp = Math.max(1, a.hp - back); log.push(`${d.title} counters for ${back}`); }
 }
 const tick = c => { for (const k in c.cd) if (c.cd[k] > 0) c.cd[k]--; };
 app.post('/api/fight/start', member(async (req, res, u) => {
@@ -266,7 +284,7 @@ app.post('/api/fight/act', member(async (req, res, u) => {
     if (swap !== undefined) {
       if (!f.me[swap]?.hp) stop('That character cannot fight.');
       f.a = Number(swap); me = f.me[f.a]; log.push(`${me.title} steps in`);
-    } else if (move === 'defend') { me.guard = true; log.push(`${me.title} defends`); }
+    } else if (move === 'defend') { me.guard = true; me.combo = 0; log.push(`${me.title} defends`); }
     else {
       if (!ready(me, move)) stop('That move is not ready.');
       hit(me, foe, move, log);
@@ -421,7 +439,7 @@ app.post('/api/release-dupes', member(async (req, res, u) => {
 }));
 app.post('/api/delete', member(async (req, res, u) => {
   if (!await bcrypt.compare(String(req.body.password || ''), u.hash)) stop('Wrong password.');
-  await db('ZREM', 'board', u.username);
+  await db('ZREM', 'board', u.username); await db('ZREM', 'players', u.username);
   for (const k of ['user:', 'fight:', 'invite:', 'in:', 'reset:']) await db('DEL', k + u.username);
   await db('DEL', 'email:' + u.email);
   res.clearCookie('sid', cookie).json({});
@@ -451,6 +469,7 @@ app.get('/api/board', wrap(async (req, res) => {
   const r = await db('ZREVRANGE', 'board', 0, 9, 'WITHSCORES');
   res.json(r.reduce((a, v, i) => i % 2 ? a : [...a, { name: v, wins: Number(r[i + 1]) }], []));
 }));
+require('./admin')({ app, db, load, save, wrap, stop, text, locked, byUrl });
 require('./social')({ app, db, member, load, save, view, stop, locked, text, info, byUrl });
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 if (require.main === module) app.listen(process.env.PORT || 3000, () => console.log('Open http://localhost:3000'));

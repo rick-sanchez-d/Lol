@@ -6,3 +6,4 @@ In Vercel you need: Upstash Redis connected (Storage tab). Optional: SMTP_HOST, 
 After deploying, open /gif-test to check GIF cards.
 Admin: sign up in the game first, then add ADMIN_USER=your username in Vercel (Settings, Environment Variables) and redeploy.
 Also upload ui.js and social.js.
+Admin site: add ADMIN_EMAIL and ADMIN_PASSWORD (12+ characters) in Vercel, redeploy, open /admin.

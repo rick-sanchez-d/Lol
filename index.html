@@ -35,14 +35,16 @@ ol#out{list-style-position:inside;padding:0}#out li{background:var(--panel);bord
 .time{background:#000c;backdrop-filter:invert(1) grayscale(1)}.fire{background:#b8320add}.volt{background:#2346d8dd}.ice{background:#0b7fa6dd}.slash{background:linear-gradient(135deg,#222c 48%,#fff 50%,#222c 52%)}.vs{background:linear-gradient(115deg,#1746a2 50%,#a21746 50%);font-size:22px}
 #snow i{position:fixed;top:-20px;z-index:5;pointer-events:none;opacity:.5;font-style:normal;animation:fall linear infinite}@keyframes fall{to{transform:translate(30px,105vh)}}
 @media(max-width:360px){main{padding:10px 10px 100px}.cards{grid-template-columns:1fr 1fr;gap:8px}.logo{width:100%}}@media(min-width:900px){main{max-width:960px}.lobby{grid-template-columns:repeat(4,1fr)}}@media(prefers-reduced-motion:reduce){#snow{display:none}}
+.hero{text-align:center;border-radius:26px;padding:18px;background:linear-gradient(150deg,#2b2f8f,#7b2ff7 55%,#0f9b8a);color:#fff}.fav{width:min(220px,70%);margin:auto}.big3{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.big3 .card{font-size:12px;overflow-wrap:anywhere}.opt{display:flex;justify-content:space-between;padding:8px 0}.opt input{width:22px}
+.calm *{animation:none!important;transition:none!important}.nosnow #snow{display:none}.big{font-size:19px}.compact .cards{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}.contrast{--mute:var(--ink);--line:var(--ink)}
 </style></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>u;
+const pic=u=>'/img?u='+encodeURIComponent(u);
 document.addEventListener('error',e=>{
   const i=e.target,url=i.dataset&&i.dataset.o;if(!url)return;
-  if(!i.dataset.retry){i.dataset.retry=1;i.src='/img?u='+encodeURIComponent(url);return}
-  const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent='Open card: '+i.alt;i.replaceWith(l);
+  if(!i.dataset.retry){i.dataset.retry=1;setTimeout(()=>i.src=pic(url)+'&r=1',1500);return}
+  const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent=i.alt+' (tap to load the large original)';i.replaceWith(l);
 },true);
 let unread=0;
 document.addEventListener('click',e=>{
@@ -50,7 +52,7 @@ document.addEventListener('click',e=>{
   if(z&&e.target.closest('#zoom')){z.hidden=true;return}
   const i=e.target.closest('.card img');if(!i||i.closest('.pick'))return;
   if(!z){z=document.createElement('div');z.id='zoom';document.body.append(z)}
-  z.innerHTML=`<img src="${i.src}" alt="${esc(i.alt)}">`;z.hidden=false;
+  z.innerHTML=`<img src="${i.dataset.o?pic(i.dataset.o)+'&a=1':i.src}" alt="${esc(i.alt)}">`;z.hidden=false;
 });
 async function claim(){try{me=await api('missions',{});show('home');msg.textContent='Mission rewards claimed.'}catch(x){msg.textContent=x.message}}
 let me,avatar='',shown=30;

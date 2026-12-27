@@ -115,3 +115,38 @@ function challenge(n) { run(async () => { await api('pvp', { action: 'challenge'
 drawChat = l => { const el = document.getElementById('chat'); if (!el) return; el.innerHTML = l.map(m => `<p class="bub ${m.user === me.username ? 'mine' : ''}"><small>${esc(m.name)}</small><br>${esc(m.msg)}</p>`).join('') || 'No messages yet.'; el.scrollTop = el.scrollHeight; };
 document.body.insertAdjacentHTML('beforeend', '<div id="snow" aria-hidden="true">' + Array.from({ length: 24 }, (_, i) => `<i style="left:${i * 37 % 100}%;animation-delay:-${i % 9}s;animation-duration:${7 + i % 5}s">❄</i>`).join('') + '</div>');
 if (me) show('home');
+
+// Profile picture upload
+function pick(el) { const f = el.files[0]; if (!f) return; const im = new Image(); im.onload = () => { const c = document.createElement('canvas'), s = Math.min(im.width, im.height); c.width = c.height = 160; c.getContext('2d').drawImage(im, (im.width - s) / 2, (im.height - s) / 2, s, s, 0, 0, 160, 160); avatar = c.toDataURL('image/jpeg', 0.7); msg.textContent = 'Picture ready. Tap Save profile.'; URL.revokeObjectURL(im.src); }; im.onerror = () => msg.textContent = 'That picture could not be read.'; im.src = URL.createObjectURL(f); }
+// Profiles with favourite card and big 3
+const rankName = l => l >= 20 ? 'Legend' : l >= 10 ? 'Champion' : l >= 5 ? 'Elite' : 'Rookie';
+const hero = p => `<div class="hero">${p.avatar ? `<img class="av" src="${p.avatar}" alt="">` : '<div class="av"></div>'}<h2>${esc(p.name)}</h2><p>${rankName(p.level)}, level ${p.level}</p><div class="chips"><b>${p.wins} wins</b><b>${p.losses} losses</b><b>${Math.round(100 * p.wins / (p.wins + p.losses || 1))}% win rate</b></div>${p.wins >= 10 ? '<p>🏅 10 wins badge</p>' : ''}</div>`;
+const showcase = (fav, deck) => `<h2>Favourite card</h2>${fav ? `<div class="fav">${card(fav)}</div>` : '<p>No favourite yet.</p>'}<h2>Big 3</h2>${deck.length ? `<div class="big3">${deck.map(card).join('')}</div>` : '<p>No deck saved.</p>'}`;
+openProfile = n => run(async () => {
+  if (n === me.username) return show('profile');
+  const p = await social('profile', { name: n }); person = p.username; show('people');
+  box().innerHTML = hero(p) + `<p>${esc(p.bio)}</p><nav>${p.blocked ? btn('Unblock', "act2('unblock')") : (p.friend ? btn('Chat and trade', 'openChat(person)') : btn('Add friend', "act2('friend')")) + btn('Block', "act2('block')")}</nav>` + showcase(p.fav, p.deck);
+});
+const plainProfile = pages.profile;
+pages.profile = () => nav() + hero(me) + showcase(me.cards.find(c => c.url === me.favorite), me.deck.map(u => me.cards.find(c => c.url === u)).filter(Boolean)) + plainProfile().replace(nav(), '') + settings();
+// Private chat with trading
+openChat = n => run(async () => {
+  chatWith = n; const d = await social('chat', { name: n }), p = await social('profile', { name: n }), req = (await social('inbox')).inbox.filter(x => x.from === n && x.type === 'trade'); me = await api('me'); show('inbox');
+  const opt = l => l.map(c => `<option value="${esc(c.url)}">${esc(c.title)} (${c.power})</option>`).join('');
+  box().innerHTML = `<h2>Private chat: ${esc(n)}</h2>${req.map(x => `<div class="paper">Offers ${esc(x.giveName)} for your ${esc(x.wantName)}<br>${btn('Accept trade', `trade('${x.id}',true)`)}${btn('Decline', `trade('${x.id}',false)`)}</div>`).join('')}<details class="paper"><summary>Trade cards</summary><label>You give<select id="mine">${opt(me.cards)}</select></label><label>You get<select id="theirs">${opt(p.cards)}</select></label>${btn('Send offer', 'person=chatWith;offer()')}</details><div id="dm" class="paper" style="max-height:40vh;overflow:auto"></div><input id="line" maxlength="300" aria-label="Message" placeholder="Message" onkeydown="if(event.key==='Enter')say()"><p><button onclick="say()">Send</button></p>`; drawDm(d);
+});
+drawDm = d => { const l = document.getElementById('dm'); if (l) l.innerHTML = d.chat.map(m => `<p class="bub ${m.from === me.username ? 'mine' : ''}">${esc(m.msg)}</p>`).join('') || 'Say hello.'; };
+function trade(id, yes) { run(async () => { await social('answer', { id, yes }); openChat(chatWith); }); }
+// Settings, stored on this device
+let prefs = {}; try { prefs = JSON.parse(localStorage.prefs || '{}'); } catch {}
+const OPTIONS = { calm: 'Turn off animations', nosnow: 'Hide snow', nofx: 'Skip skill cut-ins', big: 'Larger text', compact: 'Compact cards', contrast: 'High contrast', quiet: 'Mute sounds' };
+const COLORS = { Mint: '#5ef2d6', Gold: '#ffd54a', Pink: '#ff8ad4', Blue: '#6cb8ff' };
+function applyPrefs() { for (const k in OPTIONS) document.body.classList.toggle(k, !!prefs[k]); document.documentElement.style.setProperty('--gold', COLORS[prefs.color] || ''); sound = !prefs.quiet; }
+function setPref(k, v) { prefs[k] = v; try { localStorage.prefs = JSON.stringify(prefs); } catch {} applyPrefs(); }
+const settings = () => `<div class="paper"><h2>Settings</h2>${Object.entries(OPTIONS).map(([k, l]) => `<label class="opt">${l}<input type="checkbox" ${prefs[k] ? 'checked' : ''} onchange="setPref('${k}',this.checked)"></label>`).join('')}<p>Accent colour</p>${Object.keys(COLORS).map(c => btn(c, `setPref('color','${c}')`)).join('')}</div>`;
+applyPrefs();
+const fxArena = arena;
+arena = (d, before) => { const keep = overlay; if (prefs.nofx) overlay = () => {}; fxArena(d, before); setTimeout(() => overlay = keep, prefs.nofx ? 8000 : 0);
+  const f = d.fight; app.querySelectorAll('.arena>div').forEach((el, i) => { const c = i ? f.foe[f.b] : f.me[f.a]; el.insertAdjacentHTML('beforeend', `<p>Power ${c.power} ${c.stun ? '💫 Stunned' : ''}${c.burn ? ' 🔥 Burn' : ''}${c.bleed ? ' 🩸 Bleed' : ''}${c.charged ? ' ⚡ Charged' : ''}${c.combo > 1 ? ' Combo x' + c.combo : ''}</p>`); }); };
+const plainTake = take;
+take = d => { plainTake(d); let n = document.getElementById('notice'); if (!n) { n = document.createElement('p'); n.id = 'notice'; n.className = 'paper'; app.before(n); } n.textContent = d.notice; n.hidden = !d.notice; };
