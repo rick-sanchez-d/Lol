@@ -17,9 +17,9 @@ async function still(url) {
   // GIF cards stay animated, but small: 160px wide, low quality, at most 30 frames
   const sharp = require('sharp'), opts = { limitInputPixels: false };
   const frames = (await sharp(input, opts).metadata()).pages || 1;
-  const moving = frames > 1, keep = Math.min(frames, 30);
-  const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 160, withoutEnlargement: true });
-  const out = moving ? await small.webp({ quality: 30, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 45 }).toBuffer();
+  const moving = frames > 1, keep = Math.min(frames, 12);
+  const small = sharp(input, moving ? { ...opts, pages: keep } : opts).resize({ width: 140, withoutEnlargement: true });
+  const out = moving ? await small.webp({ quality: 25, effort: 2 }).toBuffer() : await small.flatten().jpeg({ quality: 45 }).toBuffer();
   return Object.assign(out, { type: moving ? 'webp' : 'jpeg', info: `Original ${(input.length / 1e6).toFixed(1)} MB, ${frames} frames. Small version ${(out.length / 1000).toFixed(0)} KB, ${keep} frames.` });
 }
 app.get('/img', async (req, res) => {
@@ -113,12 +113,13 @@ function reward(u, team, won) {
   u.xp ||= {};
   team.forEach(c => u.xp[c.url] = (u.xp[c.url] || 0) + (won ? 50 : 20));
   u.pxp = (u.pxp || 0) + (won ? 50 : 20);
+  u.points = (u.points || 0) + (won ? 20 : 5);
 }
 const teamOf = u => u.deck.filter(url => u.owned[url] && byUrl.has(url)).map(url => info(u, byUrl.get(url)));
 const today = () => new Date().toISOString().slice(0, 10);
 // Daily missions reset at midnight UTC
 const day = u => u.day?.date === today() ? u.day : (u.day = { date: today(), win: false, open: false, paid: {} });
-const view = u => ({ missions: day(u), username: u.username, name: u.name, bio: u.bio, avatar: u.avatar, coins: u.coins, wins: u.wins, losses: u.losses,
+const view = u => ({ missions: day(u), username: u.username, name: u.name, bio: u.bio, avatar: u.avatar, coins: u.coins, points: u.points || 0, wins: u.wins, losses: u.losses,
   favorite: u.favorite, deck: u.deck, canClaim: u.claimed !== today(),
   level: level(u.pxp), streak: u.streak || 0,
   cards: Object.keys(u.owned).filter(url => byUrl.has(url)).map(url => ({ ...info(u, byUrl.get(url)), copies: u.owned[url] })).sort((a, b) => b.power - a.power) });
@@ -324,7 +325,9 @@ app.post('/api/pvp', wrap(async (req, res) => {
     const foe = name !== me && /^[a-z0-9_]{3,20}$/.test(name) && await load(name);
     if (!foe) stop('No other player has that username.');
     if (teamOf(u).length !== 3 || teamOf(foe).length !== 3) stop('You both need a saved deck of 3 cards.');
+    if ((foe.blocked || []).includes(me)) stop('Player not available.');
     await db('SET', 'invite:' + name, me, 'EX', 90);
+    await locked('lock:' + name, async () => { const o = await load(name); o.inbox = (o.inbox || []).filter(x => !(x.from === me && x.type === 'battle')).slice(-19); o.inbox.push({ id: crypto.randomBytes(6).toString('hex'), type: 'battle', from: me }); await save(o); });
     return res.json({ sent: name });
   }
   if (action === 'accept') {
@@ -447,6 +450,7 @@ app.get('/api/board', wrap(async (req, res) => {
   const r = await db('ZREVRANGE', 'board', 0, 9, 'WITHSCORES');
   res.json(r.reduce((a, v, i) => i % 2 ? a : [...a, { name: v, wins: Number(r[i + 1]) }], []));
 }));
+require('./social')({ app, db, member, load, save, view, stop, locked, text, info, byUrl });
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));
 if (require.main === module) app.listen(process.env.PORT || 3000, () => console.log('Open http://localhost:3000'));
 module.exports = app;

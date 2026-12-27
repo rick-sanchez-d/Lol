@@ -67,7 +67,7 @@ form{gap:14px}:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 </style></head><body><span class="go" style="left:2px;top:30%">ゴ</span><span class="go" style="right:4px;top:45%;animation-delay:.4s">ゴ</span><span class="go" style="left:8px;bottom:8%;animation-delay:.8s">ゴ</span><main><div class="logo">Card Summoners</div><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>'/img?q=anim&u='+encodeURIComponent(u);
+const pic=u=>'/img?q=lite&u='+encodeURIComponent(u);
 // If the server can't make a still, the phone draws the GIF's first frame on a canvas
 document.addEventListener('error',e=>{
   const i=e.target,url=i.dataset&&i.dataset.o;
@@ -96,7 +96,7 @@ async function api(path,body){
 }
 const input=(n,label,type='text')=>`<input name="${n}" type="${type}" placeholder="${label}" aria-label="${label}" required>`;
 const links=(...a)=>'<nav>'+a.map(([p,l])=>`<button type="button" class="link" onclick="show('${p}')">${l}</button>`).join('')+'</nav>';
-const nav=()=>links(['home','Cards'],['packs','Summon'],['spin','Premium boxes'],['battle','Battle'],['duel','Duel'],['chat','Chat'],['board','Leaders'],['profile','Profile']);
+const nav=()=>links(['home','Cards'],['people','People'],['inbox','Inbox'],['packs','Summon'],['spin','Premium boxes'],['battle','Battle'],['duel','Duel'],['chat','Chat'],['board','Leaders'],['profile','Profile']);
 const card=c=>`<article class="card"><div><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}" loading="lazy"><b>${esc(c.title)}</b><br><small>Tier ${esc(c.tier)}${c.power?`, level ${c.level}, power ${c.power}`:''}</small><br><small>${(c.abilities||[]).join(', ')}</small></div></article>`;
 const avatarImg=()=>me.avatar?`<img class="av" src="${me.avatar}" alt="Your profile picture">`:'<div class="av"></div>';
 const pages={
@@ -104,7 +104,7 @@ const pages={
   login:()=>`<h1>Log in</h1><form data-a="login">${input('username','Username or email')}${input('password','Password','password')}<button>Log in</button></form>${links(['signup','Sign up'],['forgot','Forgot password?'])}`,
   forgot:()=>`<h1>Reset password</h1><form data-a="forgot">${input('email','Email','email')}<button>Send code</button></form>${links(['login','Back to log in'])}`,
   reset:()=>`<h1>Enter your code</h1><form data-a="reset">${input('email','Email','email')}${input('code','6-digit code')}${input('password','New password','password')}<button>Change password</button></form>${links(['forgot','Send a new code'])}`,
-  home:()=>`${nav()}${avatarImg()}<h1>${esc(me.name)}</h1><p>${esc(me.bio)}</p><p>Player level ${me.level}. ${me.coins} coins, ${me.cards.length} cards</p><p><small>Moves unlock at card levels 3 (weakens the enemy), 5 (may hit harder), 10 (comeback boost) and 15 (beats down weaker cards). Player level 3 gives bigger daily coins, level 5 opens premium packs.</small></p>${me.canClaim?'<button onclick="daily()">Claim daily coins</button>':'<small>Daily coins claimed.</small>'}<p>Daily streak: ${me.streak} days</p><h2>Daily missions</h2><p>${me.missions.win?'Done':'To do'}: win a fight (150 coins)<br>${me.missions.open?'Done':'To do'}: open a summon or box (50 coins)</p><button onclick="claim()">Claim rewards</button><h2>Your cards</h2><p><small>Tap a card to see it bigger.</small></p><button onclick="dupes()">Release all duplicates</button><div class="cards">${[...me.cards].sort((a,b)=>(b.url===me.favorite)-(a.url===me.favorite)).slice(0,shown).map(c=>`<div>${card(c)}<button class="link" onclick="release(this,'${esc(c.url)}')">Release (+5 coins)</button></div>`).join('')}</div>${me.cards.length>shown?'<button onclick="shown+=30;show(\'home\')">Show more</button>':''}`,
+  home:()=>`${nav()}${avatarImg()}<h1>${esc(me.name)}</h1><p>${esc(me.bio)}</p><p>Player level ${me.level}. ${me.coins} coins, ${me.points} points, ${me.cards.length} cards</p><p><small>Moves unlock at card levels 3 (weakens the enemy), 5 (may hit harder), 10 (comeback boost) and 15 (beats down weaker cards). Player level 3 gives bigger daily coins, level 5 opens premium packs.</small></p>${me.canClaim?'<button onclick="daily()">Claim daily coins</button>':'<small>Daily coins claimed.</small>'}<p>Daily streak: ${me.streak} days</p><h2>Daily missions</h2><p>${me.missions.win?'Done':'To do'}: win a fight (150 coins)<br>${me.missions.open?'Done':'To do'}: open a summon or box (50 coins)</p><button onclick="claim()">Claim rewards</button><h2>Your cards</h2><p><small>Tap a card to see it bigger.</small></p><button onclick="dupes()">Release all duplicates</button><div class="cards">${[...me.cards].sort((a,b)=>(b.url===me.favorite)-(a.url===me.favorite)).slice(0,shown).map(c=>`<div>${card(c)}<button class="link" onclick="release(this,'${esc(c.url)}')">Release (+5 coins)</button><button class="link" onclick="upgrade('${esc(c.url)}')">Upgrade (${c.level*20} points)</button></div>`).join('')}</div>${me.cards.length>shown?'<button onclick="shown+=30;show(\'home\')">Show more</button>':''}`,
   packs:()=>`${nav()}<h1>Summon characters</h1><p>${me.coins} coins. A pack holds 3 cards. Duplicates give that card XP.</p><button onclick="play('pack')">Summon 3, 100 coins</button> ${me.level>=5?`<button onclick="play('pack',{premium:true})">Premium summon, 300 coins</button>`:'<small>Premium packs unlock at player level 5.</small>'}<div class="cards" id="out"></div>`,
   battle:()=>`${nav()}<h1>Choose your 3 fighters</h1><p>${me.wins} wins, ${me.losses} losses.</p><input placeholder="Search your cards" aria-label="Search your cards" oninput="find=this.value.toLowerCase();grid()"><p id="count"></p><nav><button onclick="saveDeck()">Save deck</button><button onclick="begin('')">Fight the computer</button></nav><div class="cards" id="grid" style="margin-top:12px"></div>`,
   spin:()=>`${nav()}<div id="out">Loading…</div>`,
@@ -209,4 +209,6 @@ app.addEventListener('submit',async e=>{
 async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.textContent=x.message}}
 async function logout(){await api('logout',{});me=null;show('login')}
 api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
-</script></body></html>
+const plainShow=show;show=p=>{plainShow(p)};
+document.addEventListener('click',e=>{if(e.target.textContent==='Inbox'&&e.target.closest('nav'))openInbox()});
+</script><script src="/ui.js"></script></body></html>
