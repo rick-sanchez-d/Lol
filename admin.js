@@ -1,4 +1,5 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
   const page = fs.readFileSync(path.join(__dirname, 'admin.html'), 'utf8');
   app.get('/admin', (req, res) => res.set('X-Frame-Options', 'DENY').type('html').send(page));
@@ -20,6 +21,8 @@ module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
     if (!aid(req) || !await db('GET', 'admin:' + aid(req))) stop('Please log in.', 401);
     if (b.do === 'logout') { await db('DEL', 'admin:' + aid(req)); return res.clearCookie('asid', opts).json({}); }
     const news = async () => (await db('LRANGE', 'news', 0, -1)).map(x => JSON.parse(x));
+    const list = async () => (await db('ZREVRANGE', 'players', 0, 199, 'WITHSCORES')).filter((x, i) => !(i % 2));
+    const edit = (name, f) => locked('lock:' + name, async () => { const u = await load(name); if (!u) stop('No such player.'); f(u); await save(u); });
     if (b.do === 'send') {
       if (!text(b.title, 80) || !text(b.body, 1000)) stop('Add a subject and a message.');
       const card = b.card && [...byUrl.values()].filter(c => c.title.toLowerCase() === text(b.card, 80).toLowerCase()).pop();
@@ -31,18 +34,43 @@ module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
       const keep = (await news()).filter(n => n.id !== b.id);
       await db('DEL', 'news');
       for (const n of keep) await db('RPUSH', 'news', JSON.stringify(n));
-    } else if (b.do === 'event') await db('SET', 'event', JSON.stringify({ double: !!b.double, notice: text(b.notice, 120) }));
-    else if (b.do === 'coins' || b.do === 'ban') {
-      const name = text(b.name, 20).toLowerCase();
-      await locked('lock:' + name, async () => {
+    } else if (b.do === 'config') {
+      const cfg = JSON.parse(await db('GET', 'event')) || {};
+      cfg[b.key] = b.key === 'notice' ? text(b.value, 120) : !cfg[b.key];
+      await db('SET', 'event', JSON.stringify(cfg));
+    } else if (b.do === 'clearchat') await db('DEL', 'chat');
+    else if (b.do === 'say') await db('RPUSH', 'chat', JSON.stringify({ name: 'ADMIN', user: 'admin', msg: text(b.value, 200) }));
+    else if (b.do === 'all') {
+      const n = Math.max(0, Math.min(100000, Math.floor(Number(b.value) || 0)));
+      for (const name of await list()) await edit(name, u => u.coins += n);
+    } else if (b.do !== 'load') {
+      const name = text(b.name, 20).toLowerCase(), v = text(b.value, 500), n = Math.max(0, Math.min(1000000, Math.floor(Number(v) || 0)));
+      const card = () => [...byUrl.values()].filter(c => c.title.toLowerCase() === v.toLowerCase()).pop() || stop('No card has that exact name.');
+      const hash = b.do === 'password' && (v.length >= 8 ? await bcrypt.hash(v, 10) : stop('Use 8 characters or more.'));
+      const note = (u, body) => u.inbox = [...(u.inbox || []).slice(-19), { id: crypto.randomBytes(6).toString('hex'), at: Date.now(), type: 'note', from: 'Admin', subject: 'Message from admin', body }];
+      const acts = {
+        coins: u => u.coins += n, take: u => u.coins = Math.max(0, u.coins - n), setcoins: u => u.coins = n, points: u => u.points = n, level: u => u.pxp = Math.max(0, Math.min(30, n) - 1) * 100,
+        aipoints: u => u.ai = n, pvppoints: u => u.pvp = n, wins: u => u.wins = n, losses: u => u.losses = n, streak: u => u.streak = n,
+        give: u => { const c = card().url; u.owned[c] = (u.owned[c] || 0) + 1; note(u, 'You received ' + v + '.'); },
+        remove: u => { const c = card().url; delete u.owned[c]; u.deck = u.deck.filter(x => x !== c); },
+        max: u => { const c = card().url; if (!u.owned[c]) stop('Player does not own it.'); (u.xp ||= {})[c] = 2900; },
+        message: u => { if (!v) stop('Type a message.'); note(u, v); },
+        ban: u => { u.banned = true; u.version++; }, unban: u => u.banned = false, mute: u => u.muted = true, unmute: u => u.muted = false,
+        rename: u => u.name = v || u.username, clearprofile: u => { u.bio = ''; u.avatar = ''; u.name = u.username; },
+        logout: u => u.version++, password: u => { u.hash = hash; u.version++; },
+        resetdaily: u => { u.claimed = ''; delete u.day; }, resetlogin: u => delete u.login, resetboxes: u => delete u.box50,
+        resetranks: u => { u.ai = 0; u.pvp = 0; }, cleardeck: u => u.deck = [], clearinbox: u => u.inbox = []
+      };
+      if (b.do === 'delete') {
         const u = await load(name); if (!u) stop('No such player.');
-        if (b.do === 'coins') u.coins = Math.max(0, u.coins + Math.max(-100000, Math.min(100000, Math.floor(Number(b.coins) || 0))));
-        else { u.banned = !u.banned; u.version++; }
-        await save(u);
-      });
+        for (const k of ['user:', 'fight:', 'invite:', 'in:', 'reset:']) await db('DEL', k + name);
+        await db('DEL', 'email:' + u.email); await db('ZREM', 'board', name); await db('ZREM', 'players', name);
+      } else if (b.do !== 'view') { if (!acts[b.do]) stop('Unknown command.'); await edit(name, acts[b.do]); }
     }
-    const names = (await db('ZREVRANGE', 'players', 0, 49, 'WITHSCORES')).filter((x, i) => !(i % 2));
-    const players = (await Promise.all(names.map(load))).filter(Boolean).map(u => ({ name: u.username, coins: u.coins, wins: u.wins, banned: !!u.banned }));
-    res.json({ players, news: (await news()).reverse(), event: JSON.parse(await db('GET', 'event')) || {} });
+    if (!['load', 'view'].includes(b.do)) { await db('RPUSH', 'audit', JSON.stringify({ at: Date.now(), do: b.do, name: text(b.name || b.key, 20) })); await db('LTRIM', 'audit', -40, -1); }
+    let detail;
+    if (b.do === 'view') { const u = await load(text(b.name, 20).toLowerCase()); if (!u) stop('No such player.'); detail = { email: u.email, coins: u.coins, points: u.points || 0, ai: u.ai || 0, pvp: u.pvp || 0, wins: u.wins, losses: u.losses, friends: (u.friends || []).join(', '), cards: Object.keys(u.owned).map(x => byUrl.get(x)?.title).filter(Boolean).join(', ') }; }
+    const players = (await Promise.all((await list()).map(load))).filter(Boolean).map(u => ({ name: u.username, coins: u.coins, wins: u.wins, banned: !!u.banned, div: 10 - Math.min(9, Math.floor((u.pvp || 0) / 100)), cards: Object.keys(u.owned).length }));
+    res.json({ detail, players, news: (await news()).reverse(), event: JSON.parse(await db('GET', 'event')) || {}, chat: (await db('LRANGE', 'chat', 0, -1)).map(x => JSON.parse(x)).slice(-15), audit: (await db('LRANGE', 'audit', 0, -1)).map(x => JSON.parse(x)).reverse() });
   }));
 };

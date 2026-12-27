@@ -106,7 +106,7 @@ function namesFor(title) {
   return ABILITIES.map((a, i) => hit?.[1][i] || a[1]);
 }
 const signature = t => moves.find(([k]) => { const w = words(t); return k.every(x => w.includes(x)); })?.[1][4] || String(t).split(' ')[0] + ' Special';
-const SCALE = [[2.4, /broly|zeno|beerus|whis|goku|vegeta|jiren|saitama|rimuru|anos/i], [2, /frieza|gohan|trunks|piccolo|cell|buu|madara|kaguya|aizen|yhwach|gojo|sukuna/i], [1.6, /naruto|sasuke|ichigo|meliodas|escanor|dio|jotaro|giorno/i], [1.3, /luffy|zoro|shanks|kaido|itachi|kakashi|asta|yuno|all might|deku|levi/i], [1.15, /polnareff|koichi|killua|todoroki|tanjiro|zenitsu/i]];
+const SCALE = [[2.4, /gogeta|broly|zeno|beerus|whis|goku|vegeta|jiren|saitama|rimuru|anos/i], [2, /frieza|gohan|trunks|piccolo|cell|buu|madara|orochimaru|killer b|kaguya|aizen|yhwach|gojo|sukuna/i], [1.6, /naruto|sasuke|ichigo|meliodas|escanor|dio|jotaro|giorno/i], [1.3, /luffy|zoro|shanks|kaido|itachi|kakashi|asta|yuno|all might|deku|levi/i], [1.15, /polnareff|avdol|trish|jonathan|koichi|killua|todoroki|tanjiro|zenitsu/i]];
 const scale = t => SCALE.find(([, r]) => new RegExp('\\b(' + r.source + ')\\b', 'i').test(t))?.[0] || 1;
 function info(u, c) {
   const lv = level(u.xp?.[c.url]);
@@ -122,7 +122,7 @@ const teamOf = u => u.deck.filter(url => u.owned[url] && byUrl.has(url)).map(url
 const today = () => new Date().toISOString().slice(0, 10);
 // Daily missions reset at midnight UTC
 const day = u => u.day?.date === today() ? u.day : (u.day = { date: today(), win: false, open: false, paid: {} });
-const view = u => ({ missions: day(u), username: u.username, name: u.name, bio: u.bio, avatar: u.avatar, coins: u.coins, points: u.points || 0, wins: u.wins, losses: u.losses,
+const view = u => ({ login7: u.login || { n: 0, last: '' }, today: today(), ai: u.ai || 0, pvp: u.pvp || 0, missions: day(u), username: u.username, name: u.name, bio: u.bio, avatar: u.avatar, coins: u.coins, points: u.points || 0, wins: u.wins, losses: u.losses,
   favorite: u.favorite, deck: u.deck, canClaim: u.claimed !== today(),
   level: level(u.pxp), streak: u.streak || 0,
   cards: Object.keys(u.owned).filter(url => byUrl.has(url)).map(url => ({ ...info(u, byUrl.get(url)), copies: u.owned[url] })).sort((a, b) => b.power - a.power) });
@@ -142,6 +142,9 @@ const member = f => wrap(async (req, res) => {
   try {
     const u = await load(s.name);
     if (!u || u.version !== s.v) stop('Please log in.', 401);
+    const cfg = JSON.parse(await db('GET', 'event')) || {};
+    if (cfg.maintenance && req.method === 'POST') stop('The game is under maintenance.', 503);
+    if (cfg.noPacks && /spin|pack/.test(req.path) && !req.body.look) stop('Packs are closed right now.');
     await f(req, res, u);
   } finally { await db('DEL', 'lock:' + s.name); }
 });
@@ -212,6 +215,14 @@ app.post('/api/daily', member(async (req, res, u) => {
   u.claimed = today(); u.coins += (level(u.pxp) >= 3 ? 300 : 200) + Math.min(u.streak - 1, 6) * 100;
   if (JSON.parse(await db('GET', 'event'))?.double) u.coins += 200; await save(u); res.json(view(u));
 }));
+app.post('/api/login7', member(async (req, res, u) => {
+  const l = u.login ||= { n: 0, last: '' };
+  if (l.n >= 7) stop('You finished the 7-day track.');
+  if (l.last === today()) stop('Come back tomorrow.');
+  const card = any(tiers[[1, 2, 1, 2, 1, 2, 5][l.n]]).url;
+  u.owned[card] = (u.owned[card] || 0) + 1; l.n++; l.last = today(); u.coins += l.n * 100;
+  await save(u); res.json({ ...view(u), got: info(u, byUrl.get(card)) });
+}));
 app.post('/api/pack', member(async (req, res, u) => {
   const premium = !!req.body.premium, cost = premium ? 300 : 100;
   if (premium && level(u.pxp) < 5) stop('Premium packs unlock at player level 5.');
@@ -269,7 +280,8 @@ app.post('/api/fight/start', member(async (req, res, u) => {
     if (theirs.length !== 3) stop('That player has not saved a deck yet.');
     ranked = !!await db('SET', `duel:${u.username}:${name}:${today()}`, '1', 'NX', 'EX', 86400);
   } else theirs = mine.map(c => info({ xp: {} }, any(tiers[rank(c.tier)])));
-  const f = { me: mine.map(fighter), foe: theirs.map(fighter), a: 0, b: 0, ranked, opp: name || 'Computer', log: ['Fight!'] };
+  const boost = 0.8 + Math.min(9, Math.floor((u.ai || 0) / 100)) * 0.06;
+  const f = { me: mine.map(fighter), foe: theirs.map(c => fighter({ ...c, power: Math.round(c.power * boost) })), a: 0, b: 0, ranked, opp: name || 'Computer', log: ['Fight!'] };
   await db('SET', 'fight:' + u.username, JSON.stringify(f), 'EX', 1800);
   res.json({ fight: f });
 }));
@@ -302,6 +314,7 @@ app.post('/api/fight/act', member(async (req, res, u) => {
   if (f.ranked) {
     won ? u.wins++ : u.losses++; u.coins += won ? 60 : 15;
     reward(u, f.me, won); if (won) day(u).win = true;
+    u.ai = Math.max(0, (u.ai || 0) + (won ? 30 : -15));
     await save(u); await db('ZADD', 'board', u.wins, u.username);
   }
   await db('DEL', 'fight:' + u.username);
@@ -334,11 +347,37 @@ function play(m) {
   if (dead[0] || dead[1]) { m.over = true; m.winner = dead[0] && dead[1] ? -1 : dead[0] ? 1 : 0; }
   m.log = log; m.turn++; m.until = Date.now() + 30000;
 }
+async function makeMatch(other, u) {
+    const from = other.username, me = u.username;
+    const id = crypto.randomBytes(8).toString('hex');
+    const pair = [from, me].sort().join(':');
+    const ranked = !!await db('SET', `pvpday:${pair}:${today()}`, '1', 'NX', 'EX', 86400);
+    const side = p => ({ team: teamOf(p).map(fighter), a: 0, miss: 0 });
+    const m = { names: [from, me], side: [side(other), side(u)], turn: 1, until: Date.now() + 30000, log: ['Fight!'], ranked, paid: [] };
+    await db('SET', 'pvp:' + id, JSON.stringify(m), 'EX', 3600);
+    for (const n of m.names) await db('SET', 'in:' + n, id, 'EX', 3600);
+}
 app.post('/api/pvp', wrap(async (req, res) => {
   const sess = JSON.parse(await db('GET', 'sess:' + sid(req)));
   const u = sess && await load(sess.name);
   if (!u || u.version !== sess.v) stop('Please log in.', 401);
   const me = u.username, { action, opponent, move, swap } = req.body;
+  const cfg = JSON.parse(await db('GET', 'event')) || {};
+  if ((cfg.noPvp || cfg.maintenance) && ['find', 'challenge', 'accept'].includes(action)) stop('PvP is closed right now.');
+  if (action === 'cancel') { await locked('qlock', async () => { const q = JSON.parse(await db('GET', 'queue')) || []; await db('SET', 'queue', JSON.stringify(q.filter(x => x.n !== me))); }); return res.json({}); }
+  if (action === 'find' && !await db('GET', 'in:' + me)) {
+    if (teamOf(u).length !== 3) stop('Save a deck of 3 cards first.');
+    await locked('qlock', async () => {
+      if (await db('GET', 'in:' + me)) return;
+      const now = Date.now(), q = (JSON.parse(await db('GET', 'queue')) || []).filter(x => now - x.seen < 8000);
+      const div = Math.floor((u.pvp || 0) / 100), mine = q.find(x => x.n === me) || { n: me, since: now };
+      mine.seen = now; mine.div = div;
+      const foe = q.find(x => x.n !== me && (Math.abs(x.div - div) <= 1 || now - mine.since > 20000));
+      const other = foe && await load(foe.n);
+      if (other && teamOf(other).length === 3) { await makeMatch(other, u); await db('SET', 'queue', JSON.stringify(q.filter(x => x.n !== me && x.n !== foe.n))); }
+      else await db('SET', 'queue', JSON.stringify([...q.filter(x => x.n !== me), mine]));
+    });
+  }
   if (action === 'challenge') {
     const name = text(opponent, 20).toLowerCase();
     const foe = name !== me && /^[a-z0-9_]{3,20}$/.test(name) && await load(name);
@@ -352,13 +391,7 @@ app.post('/api/pvp', wrap(async (req, res) => {
   if (action === 'accept') {
     const from = await db('GET', 'invite:' + me);
     if (!from) stop('That challenge expired.');
-    const other = await load(from), id = crypto.randomBytes(8).toString('hex');
-    const pair = [from, me].sort().join(':');
-    const ranked = !!await db('SET', `pvpday:${pair}:${today()}`, '1', 'NX', 'EX', 86400);
-    const side = p => ({ team: teamOf(p).map(fighter), a: 0, miss: 0 });
-    const m = { names: [from, me], side: [side(other), side(u)], turn: 1, until: Date.now() + 30000, log: ['Fight!'], ranked, paid: [] };
-    await db('SET', 'pvp:' + id, JSON.stringify(m), 'EX', 3600);
-    for (const n of m.names) await db('SET', 'in:' + n, id, 'EX', 3600);
+    await makeMatch(await load(from), u);
     await db('DEL', 'invite:' + me);
   }
   const id = await db('GET', 'in:' + me);
@@ -388,6 +421,7 @@ app.post('/api/pvp', wrap(async (req, res) => {
     if (m.ranked && m.winner >= 0) {
       won ? fresh.wins++ : fresh.losses++; fresh.coins += won ? 80 : 20;
       reward(fresh, mine.team, won); if (won) day(fresh).win = true;
+      fresh.pvp = Math.max(0, (fresh.pvp || 0) + (won ? 30 : -15));
       await save(fresh); await db('ZADD', 'board', fresh.wins, me);
     }
     await db('DEL', 'in:' + me);
@@ -412,20 +446,20 @@ app.post('/api/spin', member(async (req, res, u) => {
   const p = shop.packs[Number(req.body.id) || 0];
   if (!p) stop('No such box.');
   const all = [...p.featured, ...p.standard];
-  u.boxes ||= {}; u.xp ||= {};
-  let gone = u.boxes[p.id] || [], got;
+  u.box50 ||= {}; u.xp ||= {};
+  let gone = u.box50[p.id] || [], got;
   if (!req.body.look) {
     if (u.coins < shop.cost) stop(`A spin costs ${shop.cost} coins.`);
     u.coins -= shop.cost;
     const urls = [];
-    while (urls.length < 10) {
-      if (gone.length >= all.length) gone = [];
+    if (gone.length >= all.length) stop('This box is finished.');
+    while (urls.length < 10 && gone.length < all.length) {
       const url = any(all.filter(x => !gone.includes(x)));
       gone.push(url); urls.push(url);
       if (u.owned[url]) u.xp[url] = (u.xp[url] || 0) + 100;
       u.owned[url] = (u.owned[url] || 0) + 1;
     }
-    day(u).open = true; u.boxes[p.id] = gone; got = urls.map(x => info(u, byUrl.get(x)));
+    day(u).open = true; u.box50[p.id] = gone; got = urls.map(x => info(u, byUrl.get(x)));
     await save(u);
   }
   res.json({ ...view(u), got, box: { id: p.id, name: p.name, cost: shop.cost, left: all.filter(x => !gone.includes(x)).length,
@@ -458,6 +492,7 @@ app.get('/api/chat', wrap(async (req, res) => {
   res.json(await chatLog());
 }));
 app.post('/api/chat', member(async (req, res, u) => {
+  if (u.muted) stop('You are muted.');
   const msg = text(req.body.msg, 200);
   if (!msg) stop('Type a message first.');
   if (!await db('SET', 'chatwait:' + u.username, '1', 'NX', 'EX', 2)) stop('Wait a moment before sending again.');

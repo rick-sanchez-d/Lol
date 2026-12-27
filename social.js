@@ -41,6 +41,12 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
         if (item.type === 'friend') {
           if (!has(u.friends, o.username)) u.friends.push(o.username);
           await change(o.username, x => { x.friends = [...new Set([...(x.friends || []), u.username])]; });
+        } else if (item.type === 'sale') {
+          await change(o.username, x => {
+            if (!x.owned[item.give]) stop('That card is no longer for sale.');
+            if (u.coins < item.price) stop('Not enough coins.');
+            take(x, item.give); give(u, item.give); u.coins -= item.price; x.coins += item.price;
+          });
         } else if (item.type === 'trade') {
           await change(o.username, x => {
             if (!x.owned[item.give] || !u.owned[item.want]) stop('One of those cards is no longer owned.');
@@ -62,7 +68,12 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       deck: (o.deck || []).filter(x => o.owned[x] && byUrl.has(x)).map(x => info(o, byUrl.get(x))), friend: has(u.friends, o.username), blocked: has(u.blocked, o.username), cards: cardsOf(o) });
     if (has(u.blocked, o.username)) stop('Unblock this player first.');
     if (action === 'friend') await notify(o.username, { type: 'friend', from: u.username });
-    else if (action === 'trade') {
+    else if ((action === 'trade' || action === 'sell') && JSON.parse(await db('GET', 'event'))?.noTrade) stop('Trading is closed right now.');
+    else if (action === 'sell') {
+      const price = Math.floor(Number(req.body.price));
+      if (!u.owned[mine] || !(price > 0 && price <= 100000)) stop('Choose a card and a price.');
+      await notify(o.username, { type: 'sale', from: u.username, give: mine, price });
+    } else if (action === 'trade') {
       if (!u.owned[mine] || !o.owned[theirs]) stop('Choose a card you own and one they own.');
       await notify(o.username, { type: 'trade', from: u.username, give: mine, want: theirs });
     } else if (action === 'chat' || action === 'say') {
@@ -70,7 +81,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       const key = dm(u.username, o.username);
       if (action === 'say') {
         if (!text(msg, 300)) stop('Type a message.');
-        await db('RPUSH', key, JSON.stringify({ from: u.username, msg: text(msg, 300) })); await db('LTRIM', key, -50, -1);
+        await db('RPUSH', key, JSON.stringify({ at: Date.now(), from: u.username, msg: text(msg, 300) })); await db('LTRIM', key, -50, -1);
       }
       return res.json({ chat: (await db('LRANGE', key, 0, -1)).map(m => JSON.parse(m)) });
     } else stop('Unknown action.');
@@ -84,9 +95,10 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
     const m = u.mail || {}, on = (k, id) => has(m[k], id);
     const xmas = { id: 'xmas2026', at: Date.parse('2026-12-25'), pin: true, subject: 'Merry Christmas! 2 epic cards', body: 'A Christmas gift from the admin: Polnareff and Koichi.', cards: ['https://asapi.shoob.gg/site/api/cardr/60b5b0c08310a4941e09a3bc', 'https://asapi.shoob.gg/site/api/cardr/60b5b0c08310a4941e09a31c'] };
     const all = [...[xmas, ...(await news())].map(n => ({ ...n, kind: 'news', from: 'Card Summoners' })),
-      ...(u.inbox || []).map(x => ({ id: x.id, at: x.at, kind: x.type, from: x.from,
+      ...(u.inbox || []).map(x => ({ id: x.id, at: x.at, kind: x.type, from: x.from, note: x,
         subject: x.type === 'friend' ? 'Friend request' : x.type === 'trade' ? 'Trade offer' : 'Duel challenge',
-        body: x.type === 'trade' ? `Offers ${byUrl.get(x.give)?.title} for your ${byUrl.get(x.want)?.title}.` : x.type === 'friend' ? 'Wants to be your friend.' : 'Wants to duel you.' }))];
+        ...(x.type === 'note' ? { subject: x.subject } : x.type === 'sale' ? { subject: 'Card for sale' } : {}),
+        body: x.type === 'note' ? x.body : x.type === 'sale' ? `Sells ${byUrl.get(x.give)?.title} for ${x.price} coins.` : x.type === 'trade' ? `Offers ${byUrl.get(x.give)?.title} for your ${byUrl.get(x.want)?.title}.` : x.type === 'friend' ? 'Wants to be your friend.' : 'Wants to duel you.' }))];
     return { notice: JSON.parse(await db('GET', 'event'))?.notice || '', admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id), gift: !!(x.coins || x.cards), art: (x.cards || []).map(c => byUrl.get(c)).filter(Boolean) }))
       .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0)) };
   };

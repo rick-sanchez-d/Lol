@@ -39,8 +39,8 @@ function openMail(id) { run(async () => {
   const c = `'${x.id}'`;
   box().innerHTML = `${btn('Back', 'list()')}<article class="paper"><h2>${esc(x.subject)}</h2><small>From ${esc(x.from)} ${when(x.at)}</small><p style="white-space:pre-wrap">${esc(x.body)}</p>
   ${x.art.length ? `<div class="cards">${x.art.map(card).join('')}</div>` : ''}${x.gift ? (x.claimed ? '<p>Gift claimed.</p>' : `<button onclick="claimGift(${c})">Claim gift${x.coins ? ' + ' + x.coins + ' coins' : ''}</button>`) : ''}
-  ${x.kind === 'news' ? '' : `${btn('Accept', `answer(${c},true,'${x.kind}')`)}${btn('Decline', `answer(${c},false)`)}`}
-  <p>${btn(x.star ? 'Unstar' : 'Star', `run(async()=>{await mailDo('star',{id:${c}});openMail(${c})})`)}${x.kind === 'news' ? btn('Delete', `run(async()=>{await mailDo('hide',{id:${c}});list()})`) : ''}${admin && x.kind === 'news' ? btn('Recall for everyone', `run(async()=>{await mailDo('recall',{id:${c}});list()})`) : ''}</p></article>`;
+  ${x.kind === 'news' || x.kind === 'note' ? '' : `${btn('Accept', `answer(${c},true,'${x.kind}')`)}${btn('Decline', `answer(${c},false)`)}`}
+  <p>${btn(x.star ? 'Unstar' : 'Star', `run(async()=>{await mailDo('star',{id:${c}});openMail(${c})})`)}${x.kind === 'news' || x.kind === 'note' ? btn('Delete', `run(async()=>{await mailDo('hide',{id:${c}});list()})`) : ''}${admin && x.kind === 'news' ? btn('Recall for everyone', `run(async()=>{await mailDo('recall',{id:${c}});list()})`) : ''}</p></article>`;
 }); }
 function claimGift(id) { run(async () => { const before = me.coins; await mailDo(id ? 'claim' : 'claimall', { id }); list(); msg.textContent = 'Gift claimed. Check your cards.'; }); }
 function send(e) { e.preventDefault(); const f = e.target; run(async () => { await mailDo('send', Object.fromEntries(new FormData(f))); f.reset(); msg.textContent = 'Sent to all players.'; }); }
@@ -65,8 +65,8 @@ function upgrade(url) { run(async () => { me = await api('upgrade', { url }); sh
 const check = () => { if (me && !document.hidden) api('mail').then(take).catch(() => {}); if (!me) { document.getElementById('bell').hidden = true; seen = undefined; } };
 setInterval(check, 20000); setTimeout(check, 1500);
 document.getElementById('bell').onclick = openInbox;
-const setTheme = t => { document.documentElement.dataset.theme = t; try { localStorage.theme = t; } catch {} };
-try { setTheme(localStorage.theme || 'dark'); } catch {}
+const setTheme = t => { document.documentElement.dataset.theme = t; try { localStorage.theme2 = t; } catch {} };
+try { setTheme(localStorage.theme2 || 'light'); } catch {}
 document.getElementById('theme').onclick = () => setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
 let toastTimer; new MutationObserver(() => { clearTimeout(toastTimer); toastTimer = setTimeout(() => msg.textContent = '', 4000); }).observe(msg, { childList: true });
 
@@ -150,3 +150,33 @@ arena = (d, before) => { const keep = overlay; if (prefs.nofx) overlay = () => {
   const f = d.fight; app.querySelectorAll('.arena>div').forEach((el, i) => { const c = i ? f.foe[f.b] : f.me[f.a]; el.insertAdjacentHTML('beforeend', `<p>Power ${c.power} ${c.stun ? '💫 Stunned' : ''}${c.burn ? ' 🔥 Burn' : ''}${c.bleed ? ' 🩸 Bleed' : ''}${c.charged ? ' ⚡ Charged' : ''}${c.combo > 1 ? ' Combo x' + c.combo : ''}</p>`); }); };
 const plainTake = take;
 take = d => { plainTake(d); let n = document.getElementById('notice'); if (!n) { n = document.createElement('p'); n.id = 'notice'; n.className = 'paper'; app.before(n); } n.textContent = d.notice; n.hidden = !d.notice; };
+
+// Divisions, 7-day track, matchmaking, chat selling
+const division = p => 10 - Math.min(9, Math.floor(p / 100));
+const ranks = () => `<div class="bubbles"><b>${division(me.ai)}<small>AI division</small></b><b>${division(me.pvp)}<small>PvP division</small></b><b>${me.cards.length}<small>Cards</small></b></div>${[['AI', me.ai], ['PvP', me.pvp]].map(([n, p]) => `<small>${n}: ${p >= 900 ? 'top division' : 100 - p % 100 + ' points to next division'}</small><div class="bar"><i style="width:${p >= 900 ? 100 : p % 100}%"></i></div>`).join('')}`;
+const track = () => `<div class="paper"><h2>7-day login</h2><div class="week">${[1, 2, 3, 4, 5, 6, 7].map(d => `<b class="${d <= me.login7.n ? 'done' : ''}">Day ${d}<br>${d === 7 ? '⭐T5' : 'T' + (d % 2 ? 1 : 2)}<br>${d * 100}🪙</b>`).join('')}</div>${me.login7.n < 7 && me.login7.last !== me.today ? '<button onclick="claim7()">Claim today</button>' : me.login7.n < 7 ? '<small>Come back tomorrow.</small>' : '<small>Track complete.</small>'}</div>`;
+function claim7() { run(async () => { me = await api('login7', {}); show('home'); msg.textContent = 'You got ' + me.got.title + '!'; beep(1100); }); }
+const dashHome = pages.home;
+pages.home = () => dashHome().replace('<div class="lobby">', ranks() + track() + '<div class="lobby">');
+let searching = false;
+const duelPage = pages.duel;
+pages.duel = () => duelPage().replace('<form', `<div class="paper"><h2>Matchmaking</h2><p>PvP division ${division(me.pvp)}</p><button onclick="findMatch()">Find match</button> <button class="link" onclick="stopFind()">Cancel</button><p id="seek"></p></div><form`);
+async function findMatch() {
+  if (searching) return; searching = true; let s = 0;
+  while (searching && document.getElementById('seek')) {
+    try { const d = await api('pvp', { action: 'find' }); if (d.fight) { searching = false; lastPvp = ''; return drawPvp(d); } } catch (e) { msg.textContent = e.message; break; }
+    const el = document.getElementById('seek'); if (el) el.textContent = `Searching for an opponent… ${s += 2}s`;
+    await new Promise(r => setTimeout(r, 2000));
+  }
+  searching = false;
+}
+function stopFind() { searching = false; api('pvp', { action: 'cancel' }); const el = document.getElementById('seek'); if (el) el.textContent = ''; }
+const chatOpen = openChat;
+openChat = n => { chatOpen(n); run(async () => {
+  for (let i = 0; i < 40 && !document.querySelector('#dm'); i++) await new Promise(r => setTimeout(r, 200));
+  const inbox = (await social('inbox')).inbox.filter(x => x.from === n && x.type === 'sale'), el = document.getElementById('dm'); if (!el) return;
+  el.classList.add('wa');
+  el.insertAdjacentHTML('beforebegin', inbox.map(x => `<div class="paper">Sells ${esc(x.giveName)} for ${x.price} coins<br>${btn('Buy', `trade('${x.id}',true)`)}${btn('No thanks', `trade('${x.id}',false)`)}</div>`).join('') + `<details class="paper"><summary>Sell a card</summary><select id="sellcard" aria-label="Card to sell">${me.cards.map(c => `<option value="${esc(c.url)}">${esc(c.title)}</option>`).join('')}</select><input id="price" type="number" min="1" placeholder="Price in coins">${btn('Offer for sale', 'sell()')}</details>`);
+}); };
+function sell() { run(async () => { await social('sell', { name: chatWith, mine: document.getElementById('sellcard').value, price: document.getElementById('price').value }); msg.textContent = 'Sale offer sent.'; }); }
+drawDm = d => { const l = document.getElementById('dm'); if (l) l.innerHTML = d.chat.map(m => `<p class="bub ${m.from === me.username ? 'mine' : ''}">${esc(m.msg)} <small>${m.at ? new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}${m.from === me.username ? ' ✓' : ''}</small></p>`).join('') || 'Say hello.'; };
