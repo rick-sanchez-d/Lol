@@ -219,7 +219,7 @@ app.post('/api/login7', member(async (req, res, u) => {
   const l = u.login ||= { n: 0, last: '' };
   if (l.n >= 7) stop('You finished the 7-day track.');
   if (l.last === today()) stop('Come back tomorrow.');
-  const card = any(tiers[[1, 2, 1, 2, 1, 2, 5][l.n]]).url;
+  const card = l.n === 6 ? any(["https://asapi.shoob.gg/site/api/cardr/60b5b0c08310a4941e099f5a", "https://asapi.shoob.gg/site/api/cardr/624678c0e0f13c186a6649bd", "https://asapi.shoob.gg/site/api/cardr/5de357984ecd7863e16a1dc6", "https://asapi.shoob.gg/site/api/cardr/5f8266dacfcd615c4c3cabf4", "https://asapi.shoob.gg/site/api/cardr/5f8266dacfcd615c4c3cac20"]) : any(tiers[[1, 2, 1, 2, 1, 2][l.n]]).url;
   u.owned[card] = (u.owned[card] || 0) + 1; l.n++; l.last = today(); u.coins += l.n * 100;
   await save(u); res.json({ ...view(u), got: info(u, byUrl.get(card)) });
 }));
@@ -447,7 +447,7 @@ app.post('/api/spin', member(async (req, res, u) => {
   if (!p) stop('No such box.');
   const all = [...p.featured, ...p.standard];
   u.box50 ||= {}; u.xp ||= {};
-  let gone = u.box50[p.id] || [], got;
+  let gone = (u.box50[p.id] || []).filter(x => all.includes(x)), got;
   if (!req.body.look) {
     if (u.coins < shop.cost) stop(`A spin costs ${shop.cost} coins.`);
     u.coins -= shop.cost;

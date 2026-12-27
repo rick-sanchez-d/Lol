@@ -63,6 +63,21 @@ nav.dock,nav.dock button{font-family:Manrope,system-ui}nav.dock{position:fixed;l
 .quick{display:flex;gap:6px;flex-wrap:wrap}.quick button{flex:1}
 body[data-page=home] .lobby,body[data-page=home] .chips,body[data-page=home] .bubbles,body[data-page=home] .dock~input{display:none}
 @media(min-width:760px){body{background:#dcea98;padding:14px}main{margin:0 auto;background:#f1f1ee;border-radius:28px;padding:18px 18px 18px 244px;min-height:calc(100vh - 28px);border:8px solid #1e1e1c}nav.dock{transform:none;top:14px;bottom:14px;left:max(14px,calc(50% - 590px));border-radius:24px}#burger{display:none}.dash{grid-template-columns:1.3fr 1fr 1fr}.dash .tall{grid-column:1;grid-row:1/span 3}.dash .dark{grid-column:2/-1}[data-theme=dark] main{background:#141413}}
+
+/* Dashboard theme */
+:root{color-scheme:light;--bg:#dcea98;--panel:#fff;--ink:#1e1e1c;--mute:#6d6d66;--gold:#1e1e1c;--foil:linear-gradient(135deg,#b9a9f5,#d9f26a)}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,sans-serif}
+main{background:#f1f1ee;border-radius:26px;padding:14px;margin:10px auto;max-width:860px;box-shadow:0 20px 50px #0003}
+h1,h2{font-family:system-ui,sans-serif;font-weight:700;color:var(--ink);text-shadow:none;transform:none;letter-spacing:-.02em}
+.logo{font:700 20px system-ui;color:#fff;background:#1e1e1c;-webkit-text-stroke:0;text-shadow:none;transform:none;border-radius:18px;padding:14px}
+.go{display:none}nav{background:#1e1e1c;padding:8px;border-radius:20px;gap:6px}
+button,button:hover,button:active{font:600 14px system-ui;transform:none;border:0;border-radius:99px;box-shadow:none;background:#1e1e1c;color:#fff}
+nav button,nav button.link{background:#fff;color:#1e1e1c;box-shadow:none}
+button.link{background:#e6f59a;color:#1e1e1c}
+input,textarea,select{border:1px solid #ddd;border-radius:14px;box-shadow:none;background:#fff;color:#1e1e1c}
+.card{border:0;border-radius:20px;box-shadow:0 4px 14px #0001}.card div,.card img{border-radius:16px}
+.banner,.arena{border:0;box-shadow:none;background:#1e1e1c;color:#fff;border-radius:22px}.banner h1,.banner h2{color:#d9f26a}
+#msg:not(:empty){border:0;box-shadow:none;background:#b9a9f5}
 </style></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
