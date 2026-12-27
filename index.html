@@ -63,16 +63,21 @@ form{gap:14px}:focus-visible{outline:3px solid var(--teal);outline-offset:3px}
 *,*::before,*::after{animation:none!important;transition:none!important}
 #zoom{position:fixed;inset:0;background:#000d;display:grid;place-items:center;z-index:20;padding:20px}#zoom[hidden]{display:none}#zoom img{max-width:100%;max-height:85vh;border-radius:12px}
 .giflink{display:grid;place-items:center;text-align:center;width:100%;aspect-ratio:2/3;padding:8px;background:#12022b;color:#ffd23f;border-radius:6px;font-weight:700}
+.still{width:100%;aspect-ratio:2/3;border-radius:8px;display:block}
 </style></head><body><span class="go" style="left:2px;top:30%">ゴ</span><span class="go" style="right:4px;top:45%;animation-delay:.4s">ゴ</span><span class="go" style="left:8px;bottom:8%;animation-delay:.8s">ゴ</span><main><div class="logo">Card Summoners</div><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
 const pic=u=>'/img?q=low&u='+encodeURIComponent(u);
-// If a GIF still can't be made, show a link instead. The GIF only loads if tapped.
+// If the server can't make a still, the phone draws the GIF's first frame on a canvas
 document.addEventListener('error',e=>{
   const i=e.target,url=i.dataset&&i.dataset.o;
   if(!url||!/\.gif$/i.test(url))return;
-  const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent='View card: '+i.alt;
-  l.onclick=ev=>ev.stopPropagation();i.replaceWith(l);
+  const c=document.createElement('canvas');c.className='still';c.width=200;c.height=300;
+  c.setAttribute('role','img');c.setAttribute('aria-label',i.alt);
+  const g=new Image();
+  g.onload=()=>{const s=Math.max(200/g.naturalWidth,300/g.naturalHeight),w=g.naturalWidth*s,h=g.naturalHeight*s;c.getContext('2d').drawImage(g,(200-w)/2,(300-h)/2,w,h)};
+  g.onerror=()=>{const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent='View card: '+c.getAttribute('aria-label');l.onclick=ev=>ev.stopPropagation();c.replaceWith(l)};
+  g.src=url;i.replaceWith(c);
 },true);
 document.addEventListener('click',e=>{
   let z=document.getElementById('zoom');
