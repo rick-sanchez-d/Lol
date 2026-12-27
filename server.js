@@ -9,24 +9,29 @@ const byUrl = new Map(require('./card.json').map(c => [c.url, c]));
 const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
 app.get('/', (req, res) => res.type('html').send(page));
-// One still frame per card, made with FFmpeg and cached by Vercel
+// One still frame per card (Sharp reads only the first GIF frame), cached by Vercel
+async function still(url) {
+  const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
+  if (!r.ok) throw Error('Card host answered ' + r.status);
+  const input = Buffer.from(await r.arrayBuffer());
+  return require('sharp')(input, { limitInputPixels: false }).resize({ width: 300 }).flatten().jpeg({ quality: 75 }).toBuffer();
+}
 app.get('/img', async (req, res) => {
   const url = String(req.query.u);
   if (!byUrl.has(url)) return res.status(404).end();
-  const file = path.join(require('os').tmpdir(), crypto.randomBytes(8).toString('hex'));
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
-    if (!r.ok) throw Error('Card host answered ' + r.status);
-    fs.writeFileSync(file, Buffer.from(await r.arrayBuffer()));
-    const jpg = await new Promise((done, fail) => require('child_process').execFile(require('ffmpeg-static'),
-      ['-v', 'error', '-i', file, '-frames:v', '1', '-vf', 'scale=300:-2', '-f', 'image2pipe', '-c:v', 'mjpeg', 'pipe:1'],
-      { encoding: 'buffer', maxBuffer: 4e6, timeout: 8000 }, (e, out) => e ? fail(e) : done(out)));
-    res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000').type('jpg').send(jpg);
+    res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000').type('jpg').send(await still(url));
   } catch (e) {
     console.error('Card image failed:', url, e.message);
-    // Still pictures can load directly; GIFs would animate, so they stay blank
+    res.set('Cache-Control', 'no-store');
     if (/\.gif$/i.test(url)) res.status(502).end(); else res.redirect(url);
-  } finally { fs.rmSync(file, { force: true }); }
+  }
+});
+// Open /gif-test on your site to see whether GIF cards can be converted
+app.get('/gif-test', async (req, res) => {
+  const url = [...byUrl.keys()].find(u => u.endsWith('1602345207704.gif')) || [...byUrl.keys()].find(u => u.endsWith('.gif'));
+  try { res.type('jpg').send(await still(url)); }
+  catch (e) { res.status(500).type('text').send('GIF test failed: ' + e.message + (e.cause ? ' (' + e.cause.message + ')' : '')); }
 });
 
 // Storage: Upstash Redis online, data.json when testing on your own computer
