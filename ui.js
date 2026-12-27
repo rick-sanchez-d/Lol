@@ -180,3 +180,25 @@ openChat = n => { chatOpen(n); run(async () => {
 }); };
 function sell() { run(async () => { await social('sell', { name: chatWith, mine: document.getElementById('sellcard').value, price: document.getElementById('price').value }); msg.textContent = 'Sale offer sent.'; }); }
 drawDm = d => { const l = document.getElementById('dm'); if (l) l.innerHTML = d.chat.map(m => `<p class="bub ${m.from === me.username ? 'mine' : ''}">${esc(m.msg)} <small>${m.at ? new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : ''}${m.from === me.username ? ' ✓' : ''}</small></p>`).join('') || 'Say hello.'; };
+
+// v5 dashboard: sidebar, top bar and card grid
+const dot = (n, max) => Array.from({ length: 12 }, (_, i) => `<span>${[5, 4, 3, 2, 1, 0].map(r => `<u class="${r < Math.round(6 * ((n + i * 7) % (max + 1)) / (max || 1)) ? 'on' : ''}"></u>`).join('')}</span>`).join('');
+const head = t => `<h3>${t}</h3>`;
+pages.home = () => {
+  const games = me.wins + me.losses, rate = games ? Math.round(100 * me.wins / games) : 0, top = me.cards.slice(0, 7), max = top[0]?.power || 1;
+  const t5 = me.cards.filter(c => c.tier === '5').length, share = n => Math.round(100 * n / (me.cards.length || 1));
+  const line = (n, label, cls) => `<div class="line"><b>${n}<small>%</small></b><span>${label}</span><div class="bar ${cls}"><i style="width:${n}%"></i></div></div>`;
+  return nav() + `<div class="top">${me.avatar ? `<img src="${me.avatar}" alt="">` : `<i>${esc(me.name[0].toUpperCase())}</i>`}<p><b>${esc(me.name)}</b><small>@${esc(me.username)}</small></p><input placeholder="Search your cards" aria-label="Search your cards" oninput="sift(this.value)"><button onclick="openInbox()" aria-label="Inbox">🔔${unread ? `<sup>${unread}</sup>` : ''}</button></div>
+  <div class="title"><div><h1>Game overview</h1><small>Take control of your squad today</small></div><span>${new Date().toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}</span></div>
+  <div class="dash">
+  <section class="tall">${head('🪙 Coins')}<strong>${me.coins.toLocaleString()}</strong><div class="circles"><b>${me.wins}<small>wins</small></b><b>${me.cards.length}<small>cards</small></b><b>${me.points}<small>points</small></b></div>${line(rate, 'Win rate', 'a')}${line(share(t5), 'Tier 5 cards', 'b')}${line(me.level * 100 / 30 | 0, 'Level progress', 'c')}</section>
+  <section>${head('♡ PvP division')}<strong>${division(me.pvp)}</strong><small>${me.pvp} points</small></section>
+  <section>${head('⚔ AI division')}<strong>${division(me.ai)}</strong><small>${me.ai} points</small></section>
+  <section>${head('％ Collection')}<strong>${me.cards.length}</strong><div class="dots" aria-hidden="true">${dot(me.cards.length, 11)}</div></section>
+  <section class="dark">${head('☾ Strongest cards')}<p><strong>${max}</strong> <small>top power</small></p><div class="chart">${top.map((c, i) => `<div><i class="${i ? '' : 'hot'}" style="height:${Math.round(100 * c.power / max)}%"></i><small>${esc(c.title.split(' ')[0])}</small></div>`).join('')}</div></section>
+  </div><div class="quick">${[['battle', 'Play match'], ['duel', 'Matchmaking'], ['packs', 'Summon'], ['spin', 'Boxes']].map(([p, l]) => `<button onclick="show('${p}')">${l}</button>`).join('')}</div>` + track() + plainHome().replace(nav(), '');
+};
+const v5show = show;
+show = p => { v5show(p); document.body.dataset.page = p; document.body.classList.remove('menu'); document.querySelectorAll('.dock button').forEach(b => b.classList.toggle('here', b.dataset.p === p)); };
+document.querySelector('header').insertAdjacentHTML('afterbegin', '<button class="link" id="burger" aria-label="Menu">☰</button>');
+document.getElementById('burger').onclick = () => document.body.classList.toggle('menu');
