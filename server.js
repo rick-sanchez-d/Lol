@@ -127,7 +127,7 @@ const view = u => ({ login7: u.login || { n: 0, last: '' }, today: today(), ai: 
   level: level(u.pxp), streak: u.streak || 0,
   cards: Object.keys(u.owned).filter(url => byUrl.has(url)).map(url => ({ ...info(u, byUrl.get(url)), copies: u.owned[url] })).sort((a, b) => b.power - a.power) });
 
-const sid = req => (req.headers.cookie || '').match(/sid=([a-f0-9]{64})/)?.[1];
+const sid = req => (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]{64})/)?.[1];
 const cookie = { httpOnly: true, sameSite: 'lax', secure: !!process.env.VERCEL };
 async function start(res, u) {
   const id = crypto.randomBytes(32).toString('hex');

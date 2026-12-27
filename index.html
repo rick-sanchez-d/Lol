@@ -81,11 +81,10 @@ input,textarea,select{border:1px solid #ddd;border-radius:14px;box-shadow:none;b
 </style></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
-const pic=u=>'/img?u='+encodeURIComponent(u);
+const pic=u=>u; // cards load straight from the card site
 document.addEventListener('error',e=>{
   const i=e.target,url=i.dataset&&i.dataset.o;if(!url)return;
-  if(!i.dataset.retry){i.dataset.retry=1;setTimeout(()=>i.src=pic(url)+'&r=1',1500);return}
-  const l=document.createElement('a');l.className='giflink';l.href=url;l.target='_blank';l.rel='noopener';l.textContent=i.alt+' (tap to load the large original)';i.replaceWith(l);
+  if(!i.dataset.retry){i.dataset.retry=1;setTimeout(()=>i.src=url,1500)}
 },true);
 let unread=0;
 document.addEventListener('click',e=>{
@@ -93,7 +92,7 @@ document.addEventListener('click',e=>{
   if(z&&e.target.closest('#zoom')){z.hidden=true;return}
   const i=e.target.closest('.card img');if(!i||i.closest('.pick'))return;
   if(!z){z=document.createElement('div');z.id='zoom';document.body.append(z)}
-  z.innerHTML=`<img src="${i.dataset.o?pic(i.dataset.o)+'&a=1':i.src}" alt="${esc(i.alt)}">`;z.hidden=false;
+  z.innerHTML=`<img src="${i.src}" alt="${esc(i.alt)}">`;z.hidden=false;
 });
 async function claim(){try{me=await api('missions',{});show('home');msg.textContent='Mission rewards claimed.'}catch(x){msg.textContent=x.message}}
 let me,avatar='',shown=30;

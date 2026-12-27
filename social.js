@@ -127,7 +127,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
   };
   app.get('/api/mail', async (req, res) => {
     try {
-      const sid = (req.headers.cookie || '').match(/sid=([a-f0-9]{64})/)?.[1];
+      const sid = (req.headers.cookie || '').match(/(?:^|;\s*)sid=([a-f0-9]{64})/)?.[1];
       const s = JSON.parse(await db('GET', 'sess:' + sid)), u = s && await load(s.name);
       if (!u || u.version !== s.v) return res.status(401).json({ error: 'Please log in.' });
       res.json(await box(u));
