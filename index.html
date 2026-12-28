@@ -78,7 +78,7 @@ input,textarea,select{border:1px solid #ddd;border-radius:14px;box-shadow:none;b
 .card{border:0;border-radius:20px;box-shadow:0 4px 14px #0001}.card div,.card img{border-radius:16px}
 .banner,.arena{border:0;box-shadow:none;background:#1e1e1c;color:#fff;border-radius:22px}.banner h1,.banner h2{color:#d9f26a}
 #msg:not(:empty){border:0;box-shadow:none;background:#b9a9f5}
-</style></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
+</style><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#ea4c89"><style>body{visibility:hidden}</style><script>setTimeout(()=>document.body.style.visibility="visible",4000)</script></head><body><main><header><div class="logo">Card Summoners</div><button class="link" id="theme" aria-label="Switch light or dark">◐</button><button class="link" id="bell" aria-label="Notifications" hidden>🔔 <b></b></button></header><p id="msg" role="status"></p><div id="app"></div></main>
 <script>
 const app=document.getElementById('app'),msg=document.getElementById('msg');
 const pic=u=>u; // cards load straight from the card site
@@ -217,4 +217,4 @@ async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.te
 async function logout(){await api('logout',{});me=null;show('login')}
 api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
 const plainShow=show;show=p=>{plainShow(p)};
-</script><script src="/ui.js"></script></body></html>
+</script><script src="/ui.js"></script><script src="/upgrade.js"></script></body></html>

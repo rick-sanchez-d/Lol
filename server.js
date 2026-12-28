@@ -8,7 +8,11 @@ const rank = t => ({ S: 7 })[t] || Number(t) || 1;
 const byUrl = new Map(require('./card.json').filter(c => c.tier !== 'S' && !/\.gif($|\?)/i.test(c.url)).map(c => [c.url, c]));
 const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
-app.get('/', (req, res) => res.type('html').send(page));
+app.get('/', (req, res) => {
+  // One-time New Year gift for every player
+  db('SET', 'ny2027', '1', 'NX').then(first => first && db('RPUSH', 'news', JSON.stringify({ id: 'ny2027', at: Date.now(), subject: 'Happy New Year 2027!', body: 'A gift for every player.', coins: 4000 }))).catch(console.error)
+    .finally(() => res.type('html').send(page));
+});
 // One still frame per card (Sharp reads only the first GIF frame), cached by Vercel
 async function still(url, anim) {
   const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(25000) });
@@ -441,7 +445,22 @@ app.post('/api/release', member(async (req, res, u) => {
   u.coins += 5; await save(u); res.json(view(u));
 }));
 // Boxes change every 4 days: 4 tier 5 cards hidden among 46 lower cards
-const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 2000;
+const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 900;
+for (const f of ['upgrade.js', 'boxadmin.js']) { const code = fs.readFileSync(path.join(__dirname, f), 'utf8'); app.get('/' + f, (req, res) => res.type('js').send(code)); }
+app.get('/manifest.json', (req, res) => res.json({ name: 'Card Summoners', short_name: 'Summoners', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ea4c89',
+  icons: [{ src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1 1%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%23ea4c89%22/%3E%3C/svg%3E', sizes: 'any', type: 'image/svg+xml' }] }));
+app.post('/api/boxcfg', wrap(async (req, res) => {
+  const aid = (req.headers.cookie || '').match(/asid=([a-f0-9]{64})/)?.[1];
+  if (!aid || !await db('GET', 'admin:' + aid)) stop('Log in to the admin page first.', 401);
+  const b = req.body, id = Number(b.id), names = String(b.cards).split(',').map(x => x.trim().toLowerCase()).filter(Boolean).slice(0, 4);
+  if (!BOXES[id] || !text(b.title, 30)) stop('Choose a box and give it a name.');
+  const found = names.map(n => { const hit = [...byUrl.values()].filter(c => c.title.toLowerCase() === n); return (hit.find(c => c.tier === '5') || hit[0])?.url; });
+  if (!found.length || found.includes(undefined)) stop('One of those card names was not found.');
+  const cfg = JSON.parse(await db('GET', 'boxcfg')) || {};
+  cfg[id] = { name: text(b.title, 30), featured: found, until: Date.now() + Math.min(60, Math.max(1, Number(b.days) || 4)) * 864e5, ver: Date.now() };
+  await db('SET', 'boxcfg', JSON.stringify(cfg));
+  res.json({ count: found.length });
+}));
 function boxFor(period, id) {
   const pick = (tier, from, n) => (tiers[tier] || []).map(c => [sha(period + c.url), c.url]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(from, from + n).map(x => x[1]);
   return { featured: pick(5, id * 4, 4), standard: [...pick(1, id * 35, 35), ...pick(2, id * 8, 8), ...pick(3, id * 3, 3)] };
@@ -449,10 +468,13 @@ function boxFor(period, id) {
 app.post('/api/spin', member(async (req, res, u) => {
   const period = Math.floor(Date.now() / PERIOD), id = Number(req.body.id) || 0;
   if (!BOXES[id]) stop('No such box.');
-  const p = boxFor(period, id), all = [...p.featured, ...p.standard];
+  const custom = (JSON.parse(await db('GET', 'boxcfg')) || {})[id], live = custom && custom.until > Date.now() ? custom : null;
+  const p = boxFor(period, id);
+  if (live) p.featured = live.featured.filter(x => byUrl.has(x));
+  const all = [...new Set([...p.featured, ...p.standard])];
   if (u.box4?.period !== period) u.box4 = { period };
   u.xp ||= {};
-  const gone = u.box4[id] || []; let got;
+  const key = live ? id + ':' + live.ver : id, gone = u.box4[key] || []; let got;
   if (!req.body.look) {
     if (gone.length >= all.length) stop('This box is finished. New cards arrive when the timer ends.');
     if (u.coins < COST) stop(`A spin costs ${COST} coins.`);
@@ -464,11 +486,11 @@ app.post('/api/spin', member(async (req, res, u) => {
       if (u.owned[url]) u.xp[url] = (u.xp[url] || 0) + 100;
       u.owned[url] = (u.owned[url] || 0) + 1;
     }
-    day(u).open = true; u.box4[id] = gone; got = urls.map(x => info(u, byUrl.get(x)));
+    day(u).open = true; u.box4[key] = gone; got = urls.map(x => info(u, byUrl.get(x)));
     await save(u);
   }
-  const hours = Math.ceil(((period + 1) * PERIOD - Date.now()) / 36e5);
-  res.json({ ...view(u), got, box: { id, name: `${BOXES[id]} Box (${Math.floor(hours / 24)}d ${hours % 24}h left)`, cost: COST, left: all.filter(x => !gone.includes(x)).length,
+  const hours = Math.ceil(((live ? live.until : (period + 1) * PERIOD) - Date.now()) / 36e5);
+  res.json({ ...view(u), got, box: { id, name: `${live ? live.name : BOXES[id] + ' Box'} (${Math.floor(hours / 24)}d ${hours % 24}h left)`, cost: COST, left: all.filter(x => !gone.includes(x)).length,
     names: BOXES, featured: p.featured.map(x => ({ ...byUrl.get(x), taken: gone.includes(x) })), pool: all } });
 }));
 app.post('/api/release-dupes', member(async (req, res, u) => {
