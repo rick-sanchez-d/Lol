@@ -122,3 +122,89 @@ arena = (d, before) => { oldArena(d, before); if (still) return; const log = d.f
 function burst() { if (still) return; for (let i = 0; i < 60; i++) { const s = document.createElement('i'); s.className = 'spark'; s.style.background = `hsl(${i * 37},100%,60%)`; document.body.append(s); const a = Math.random() * 6.3, r = 100 + Math.random() * 280; s.animate([{}, { transform: `translate(${Math.cos(a) * r}px,${Math.sin(a) * r}px) rotate(${r * 3}deg)`, opacity: 0 }], 1100).onfinish = () => s.remove(); } }
 document.addEventListener('click', e => { if (/^claim(?! later)/i.test(e.target.textContent.trim())) burst(); });
 })();
+
+// ===== Game UI, login fix, battle and profile effects =====
+(() => {
+const css = `
+html:root,html:root[data-mode=dark]{--bg:#130f2e;--panel:#221b4a;--soft:#30276a;--line:#4b3f94;--ink:#fff;--mute:#bdb6ee;--gold:#d9f26a}
+html:root[data-mode=light]{--bg:#eeeaff;--panel:#fff;--soft:#e3ddff;--line:#c5baf5;--ink:#1b1440;--mute:#5d548c;--gold:#4a35b0}
+html body{background:radial-gradient(120% 60% at 50% 0,var(--soft),var(--bg) 70%) fixed!important}
+html body main,html body #app{background:transparent!important}
+html h1,html h2,.logo{font-family:'Lilita One',system-ui!important;font-weight:400!important;letter-spacing:.01em!important}
+html body button{border:2px solid var(--line)!important;border-radius:14px!important;box-shadow:0 4px 0 #0007!important;font-weight:800!important}
+html body button:active{transform:translateY(3px)!important;box-shadow:0 1px 0 #0007!important}
+html body form button,html body .quick>button,html body #app>nav:not(.dock) button{background:#d9f26a!important;color:#1b1440!important;border-color:#f3ffb8!important}
+html body #app>nav:not(.dock){display:flex!important;background:none;padding:8px 0;flex-wrap:wrap}
+html body .side2 button,html body .bar2 button{box-shadow:none!important}
+html body .dash section,html body .card div,html body .paper{background:var(--panel)!important;color:var(--ink)!important;border:2px solid var(--line)!important}
+html body #theme{display:none}
+html body .fx.slash{position:fixed;overflow:hidden}
+.arena>div>img{animation:idle 2.4s ease-in-out infinite}.arena>div+div>img{animation-delay:-1.2s}
+.arena .bar{height:14px;margin:4px 0;border:2px solid #0008}
+@keyframes idle{50%{transform:translateY(-8px)}}
+.pt{position:fixed;z-index:95;pointer-events:none;font:900 22px system-ui;text-shadow:0 0 10px currentColor}
+body.guest .side2,body.guest .ham,body.guest .bar2,body.guest header button,body.guest #notice,body.guest #snow{display:none!important}
+body.guest{padding-left:0!important}
+body.guest main{max-width:440px;min-height:100vh;display:flex;flex-direction:column;justify-content:center}
+body.guest header{justify-content:center}body.guest header .logo{margin:0;background:none;color:var(--ink);font-size:2.4rem}
+body.guest #app{background:var(--panel)!important;border:2px solid var(--line);border-radius:24px;padding:20px;animation:pop2 .35s}
+body.guest #app>nav{justify-content:center}
+.hero .av{box-shadow:0 0 0 4px var(--a),0 0 30px var(--a);animation:aura var(--s,2s) ease-in-out infinite}
+.hero{background:linear-gradient(150deg,#2b2178,#6d3fd6)!important;animation:rise .5s}.hero .chips b{animation:rise .6s both;color:#1b1440;background:#d9f26a}
+@keyframes aura{50%{box-shadow:0 0 0 8px var(--a),0 0 55px var(--a);transform:scale(1.06) rotate(var(--r,0deg))}}
+@media(max-width:899px){.bar2{left:auto;right:10px;transform:none}}`;
+document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&display=swap"><style>' + css + '</style>');
+
+// Login fix: hide all game menus until signed in
+const guests = ['login', 'signup', 'forgot', 'reset'];
+document.body.classList.add('guest');
+const prevShow = show;
+show = p => { prevShow(p); document.body.classList.toggle('guest', guests.includes(p)); if (guests.includes(p)) document.querySelectorAll('#gift,.modal,.open').forEach(e => e.remove()); if (p === 'profile') frames(); };
+
+const off = () => prefs.calm || prefs.nofx || matchMedia('(prefers-reduced-motion:reduce)').matches;
+// Battle effects: 10 colours x 10 shapes x 10 motions, picked by the move name
+const HUES = [0, 30, 55, 90, 160, 195, 220, 265, 300, 335];
+const SHAPES = ['✦', '●', '◆', '▲', '★', '✚', '✸', '❖', '〆', '⬢'];
+const MOTIONS = [
+  (a, r) => [Math.cos(a) * r, Math.sin(a) * r], (a, r) => [Math.cos(a) * r / 3, -r * 1.4], (a, r) => [Math.cos(a) * r / 3, r * 1.4],
+  (a, r) => [r * 1.5, Math.sin(a) * r / 4], (a, r) => [-r * 1.5, Math.sin(a) * r / 4], (a, r) => [Math.cos(a + 2) * r, Math.sin(a + 2) * r],
+  (a, r) => [Math.cos(a) * r * 1.6, Math.sin(a) * r / 5], (a, r) => [Math.cos(a) * r / 5, Math.sin(a) * r * 1.6],
+  (a, r) => [a * 25 - 80, Math.sin(a * 3) * r], (a, r) => [Math.cos(a * 2) * a * 30, Math.sin(a * 2) * a * 30]
+];
+function effect(name, target) {
+  if (off() || !target?.isConnected) return;
+  const h = [...name].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1000, 7), b = target.getBoundingClientRect();
+  const hue = HUES[h % 10], shape = SHAPES[h / 10 % 10 | 0], move = MOTIONS[h / 100 | 0];
+  for (let i = 0; i < 24; i++) {
+    const s = document.createElement('i'); s.className = 'pt'; s.textContent = shape;
+    s.style.cssText = `left:${b.x + b.width / 2}px;top:${b.y + b.height / 3}px;color:hsl(${hue + i % 3 * 12},100%,65%)`;
+    document.body.append(s);
+    const [x, y] = move(i / 24 * 6.28, 60 + Math.random() * 90);
+    s.animate([{ transform: 'scale(.3)' }, { transform: `translate(${x}px,${y}px) rotate(${x}deg) scale(1.4)`, opacity: 0 }], { duration: 900, easing: 'ease-out' }).onfinish = () => s.remove();
+  }
+  target.animate([{}, { transform: 'translateX(-10px)' }, { transform: 'translateX(10px)' }, {}], 350);
+}
+let seenLog = '';
+const prevArena = arena;
+arena = (d, before) => {
+  prevArena(d, before);
+  const f = d.fight, key = f.turn + f.log.join();
+  if (key === seenLog) return; seenLog = key;
+  let n = 0;
+  f.log.forEach(line => {
+    const mine = f.me.some(c => line.startsWith(c.title + ' used ')), theirs = f.foe.some(c => line.startsWith(c.title + ' used '));
+    if (!mine && !theirs) return;
+    const name = line.split(' used ')[1];
+    setTimeout(() => effect(name.slice(0, name.lastIndexOf(':')), app.querySelectorAll('.arena>div')[mine ? 1 : 0]), n++ * 1350 + (off() ? 0 : 1200));
+  });
+};
+
+// Profile auras: 12 colours x 3 styles
+const AURAS = Array.from({ length: 36 }, (_, i) => [`hsl(${i % 12 * 30},95%,62%)`, ['3s', '1.6s', '.9s'][i / 12 | 0], ['0deg', '4deg', '-6deg'][i / 12 | 0]]);
+const setAura = i => { const [a, s, r] = AURAS[i] || AURAS[2], st = document.documentElement.style; st.setProperty('--a', a); st.setProperty('--s', s); st.setProperty('--r', r); };
+setAura(prefs.aura);
+function frames() {
+  app.querySelector('.hero')?.insertAdjacentHTML('afterend', `<div class="paper" style="padding:12px;margin:10px 0"><h2>Profile aura</h2><div style="display:flex;gap:8px;overflow-x:auto;padding:6px">${AURAS.map(([c], i) => `<button type="button" data-aura="${i}" aria-label="Aura ${i + 1}" style="flex:none;width:38px;height:38px;background:${c}!important"></button>`).join('')}</div></div>`);
+}
+document.addEventListener('click', e => { const i = e.target.dataset?.aura; if (i !== undefined) { setPref('aura', +i); setAura(+i); } });
+})();
