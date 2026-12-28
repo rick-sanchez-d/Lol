@@ -446,7 +446,10 @@ app.post('/api/release', member(async (req, res, u) => {
 }));
 // Boxes change every 4 days: 4 tier 5 cards hidden among 46 lower cards
 const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 900;
-for (const f of ['upgrade.js', 'boxadmin.js']) { const code = fs.readFileSync(path.join(__dirname, f), 'utf8'); app.get('/' + f, (req, res) => res.type('js').send(code)); }
+// Literal paths so Vercel bundles the files. A missing file no longer stops the server.
+const extra = (res, file) => { try { res.type('js').send(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('Missing file:', e.message); res.status(404).end(); } };
+app.get('/upgrade.js', (req, res) => extra(res, path.join(__dirname, 'upgrade.js')));
+app.get('/boxadmin.js', (req, res) => extra(res, path.join(__dirname, 'boxadmin.js')));
 app.get('/manifest.json', (req, res) => res.json({ name: 'Card Summoners', short_name: 'Summoners', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ea4c89',
   icons: [{ src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1 1%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%23ea4c89%22/%3E%3C/svg%3E', sizes: 'any', type: 'image/svg+xml' }] }));
 app.post('/api/boxcfg', wrap(async (req, res) => {
