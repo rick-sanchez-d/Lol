@@ -8,6 +8,7 @@ const rank = t => ({ S: 7 })[t] || Number(t) || 1;
 const byUrl = new Map(require('./card.json').filter(c => c.tier !== 'S' && !/\.gif($|\?)/i.test(c.url)).map(c => [c.url, c]));
 const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
+app.use((req, res, next) => require('./console').sync({ db, byUrl, tiers, rank, BOXES }).then(() => next(), () => next()));
 app.get('/', (req, res) => {
   // One-time New Year gift for every player
   db('SET', 'ny2027', '1', 'NX').then(first => first && db('RPUSH', 'news', JSON.stringify({ id: 'ny2027', at: Date.now(), subject: 'Happy New Year 2027!', body: 'A gift for every player.', coins: 4000 }))).catch(console.error)
@@ -171,7 +172,8 @@ app.post('/api/login', wrap(async (req, res) => {
   const who = mail_(req.body.username);
   const u = await load(who.includes('@') ? await db('GET', 'email:' + who) : who);
   if (!u || !await bcrypt.compare(String(req.body.password || ''), u.hash)) stop('Wrong username or password.');
-  if (u.banned) stop('This account is banned.', 403);
+  if (u.banned || u.archived) stop('This account is banned.', 403);
+  if (u.until > Date.now()) stop('Suspended until ' + new Date(u.until).toDateString() + '.', 403);
   await db('ZADD', 'players', Date.now(), u.username);
   await start(res, u);
 }));
@@ -472,7 +474,7 @@ app.post('/api/spin', member(async (req, res, u) => {
   const period = Math.floor(Date.now() / PERIOD), id = Number(req.body.id) || 0;
   if (!BOXES[id]) stop('No such box.');
   const custom = (JSON.parse(await db('GET', 'boxcfg')) || {})[id], live = custom && custom.until > Date.now() ? custom : null;
-  const p = boxFor(period, id);
+  const p = boxFor(period, id % 6);
   if (live) p.featured = live.featured.filter(x => byUrl.has(x));
   const all = [...new Set([...p.featured, ...p.standard])];
   if (u.box4?.period !== period) u.box4 = { period };
@@ -535,6 +537,7 @@ app.get('/api/board', wrap(async (req, res) => {
   const r = await db('ZREVRANGE', 'board', 0, 9, 'WITHSCORES');
   res.json(r.reduce((a, v, i) => i % 2 ? a : [...a, { name: v, wins: Number(r[i + 1]) }], []));
 }));
+require('./console')({ app, db, load, save, wrap, stop, text, locked, byUrl });
 require('./admin')({ app, db, load, save, wrap, stop, text, locked, byUrl });
 require('./social')({ app, db, member, load, save, view, stop, locked, text, info, byUrl });
 app.use('/api', (req, res) => res.status(404).json({ error: 'Not found.' }));

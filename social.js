@@ -122,7 +122,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
         subject: x.type === 'friend' ? 'Friend request' : x.type === 'trade' ? 'Trade offer' : 'Duel challenge',
         ...(x.type === 'note' ? { subject: x.subject } : x.type === 'sale' ? { subject: 'Card for sale' } : {}),
         body: x.type === 'note' ? x.body : x.type === 'sale' ? `Sells ${byUrl.get(x.give)?.title} for ${x.price} coins.` : x.type === 'trade' ? `Offers ${byUrl.get(x.give)?.title} for your ${byUrl.get(x.want)?.title}.` : x.type === 'friend' ? 'Wants to be your friend.' : 'Wants to duel you.' }))];
-    return { notice: JSON.parse(await db('GET', 'event'))?.notice || '', admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id), gift: !!(x.coins || x.cards), art: (x.cards || []).map(c => byUrl.get(c)).filter(Boolean) }))
+    return { notice: JSON.parse(await db('GET', 'event'))?.notice || '', admin: boss(u), items: all.filter(x => !on('hide', x.id)).map(x => ({ ...x, read: on('read', x.id), star: on('star', x.id), claimed: on('got', x.id), gift: !!(x.coins || x.cards || x.points), art: (x.cards || []).map(c => byUrl.get(c)).filter(Boolean) }))
       .sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0) || (b.at || 0) - (a.at || 0)) };
   };
   app.get('/api/mail', async (req, res) => {
@@ -158,7 +158,7 @@ module.exports = ({ app, db, member, load, save, view, stop, locked, text, info,
       else if (what === 'read') add('read', String(id));
       else if (what === 'star') m.star.includes(id) ? m.star = m.star.filter(x => x !== id) : add('star', String(id));
       else if (what === 'hide') add('hide', String(id));
-      else if (what === 'claim' || what === 'claimall') { for (const x of items.filter(x => x.gift && !x.claimed && (what === 'claimall' || x.id === id))) { if (!await db('SET', `gift:${x.id}:${u.email}`, '1', 'NX')) { add('got', x.id); continue; } [x].forEach(x => { u.coins += x.coins || 0; (x.cards || []).forEach(c => u.owned[c] = (u.owned[c] || 0) + 1); add('got', x.id); add('read', x.id); }); } }
+      else if (what === 'claim' || what === 'claimall') { for (const x of items.filter(x => x.gift && !x.claimed && (what === 'claimall' || x.id === id))) { if (!await db('SET', `gift:${x.id}:${u.email}`, '1', 'NX')) { add('got', x.id); continue; } [x].forEach(x => { u.coins += x.coins || 0; u.points = (u.points || 0) + (x.points || 0); (x.cards || []).forEach(c => u.owned[c] = (u.owned[c] || 0) + 1); add('got', x.id); add('read', x.id); }); } }
       else stop('Unknown action.');
       await save(u);
     }

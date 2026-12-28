@@ -208,3 +208,8 @@ function frames() {
 }
 document.addEventListener('click', e => { const i = e.target.dataset?.aura; if (i !== undefined) { setPref('aura', +i); setAura(+i); } });
 })();
+
+// Report a player
+const peoplePage = pages.people;
+pages.people = () => peoplePage() + `<div class="paper" style="padding:12px;margin-top:12px"><h2>Report a player</h2><input id="rname" placeholder="Username" aria-label="Username"><input id="rwhy" maxlength="300" placeholder="What happened?" aria-label="Reason"><button onclick="sendReport()">Send report</button></div>`;
+function sendReport() { run(async () => { await api('report', { target: document.getElementById('rname').value, reason: document.getElementById('rwhy').value }); document.getElementById('rwhy').value = ''; msg.textContent = 'Report sent.'; }); }
