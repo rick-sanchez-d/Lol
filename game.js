@@ -5,7 +5,7 @@ app.set('trust proxy', 1);
 app.use(express.json({ limit: '200kb' }));
 const page = fs.readFileSync(path.join(__dirname, 'index.html'), 'utf8');
 const rank = t => ({ S: 7 })[t] || Number(t) || 1;
-const byUrl = new Map(require('./card.json').filter(c => c.tier !== 'S' && !/\.gif($|\?)/i.test(c.url)).map(c => [c.url, c]));
+const byUrl = new Map(require('./card.json').map(c => [c.url, c]));
 const tiers = {};
 for (const c of byUrl.values()) (tiers[rank(c.tier)] ||= []).push(c);
 app.use((req, res, next) => require('./console').sync({ db, byUrl, tiers, rank, BOXES }).then(() => next(), () => next()));
@@ -285,7 +285,7 @@ app.post('/api/fight/start', member(async (req, res, u) => {
     theirs = teamOf(foe);
     if (theirs.length !== 3) stop('That player has not saved a deck yet.');
     ranked = !!await db('SET', `duel:${u.username}:${name}:${today()}`, '1', 'NX', 'EX', 86400);
-  } else theirs = mine.map(c => info({ xp: {} }, any(tiers[rank(c.tier)])));
+  } else theirs = mine.map(c => info({ xp: {} }, require('./console').foe(c, mine, tiers, rank, any, stop)));
   const boost = 0.8 + Math.min(9, Math.floor((u.ai || 0) / 100)) * 0.06;
   const f = { me: mine.map(fighter), foe: theirs.map(c => fighter({ ...c, power: Math.round(c.power * boost) })), a: 0, b: 0, ranked, opp: name || 'Computer', log: ['Fight!'] };
   await db('SET', 'fight:' + u.username, JSON.stringify(f), 'EX', 1800);
@@ -447,7 +447,7 @@ app.post('/api/release', member(async (req, res, u) => {
   u.coins += 5; await save(u); res.json(view(u));
 }));
 // Boxes change every 4 days: 4 tier 5 cards hidden among 46 lower cards
-const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 900;
+const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wolf', 'Serpent'], COST = 3000;
 // Literal paths so Vercel bundles the files. A missing file no longer stops the server.
 const extra = (res, file) => { try { res.type('js').send(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('Missing file:', e.message); res.status(404).end(); } };
 app.get('/upgrade.js', (req, res) => extra(res, path.join(__dirname, 'upgrade.js')));
@@ -467,16 +467,21 @@ app.post('/api/boxcfg', wrap(async (req, res) => {
   res.json({ count: found.length });
 }));
 function boxFor(period, id) {
-  const pick = (tier, from, n) => (tiers[tier] || []).map(c => [sha(period + c.url), c.url]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(from, from + n).map(x => x[1]);
-  return { featured: pick(5, id * 4, 4), standard: [...pick(1, id * 35, 35), ...pick(2, id * 8, 8), ...pick(3, id * 3, 3)] };
+  const pick = (tier, n, only) => (tiers[tier] || []).filter(c => !only || only.test(c.title)).map(c => [sha(period + ':' + id + c.url), c.url]).sort((a, b) => a[0] < b[0] ? -1 : 1).slice(0, n).map(x => x[1]);
+  const featured = pick(5, 5, require('./console').POPULAR);
+  return { featured, standard: [...pick(4, 15), ...pick(3, 30), ...pick(2, 60), ...pick(1, 140)] };
 }
 app.post('/api/spin', member(async (req, res, u) => {
-  const period = Math.floor(Date.now() / PERIOD), id = Number(req.body.id) || 0;
-  if (!BOXES[id]) stop('No such box.');
+  const period = Math.floor(Date.now() / PERIOD), asked = Number(req.body.id) || 0, id = BOXES[asked] ? asked : BOXES.findIndex(Boolean);
+  if (!BOXES[id]) stop('No boxes are open right now.');
   const custom = (JSON.parse(await db('GET', 'boxcfg')) || {})[id], live = custom && custom.until > Date.now() ? custom : null;
-  const p = boxFor(period, id % 6);
+  const p = boxFor(period, id);
   if (live) p.featured = live.featured.filter(x => byUrl.has(x));
-  const all = [...new Set([...p.featured, ...p.standard])];
+  const all = [...new Set([...p.featured, ...p.standard])].slice(0, 250);
+  const tierOf = x => rank(byUrl.get(x).tier), counts = {};
+  all.forEach(x => counts[tierOf(x)] = (counts[tierOf(x)] || 0) + 1);
+  const luck = { 1: 60, 2: 27, 3: 10, 4: 2.5, 5: 0.5, 6: 0.2, 7: 0.05 };
+  const draw = left => { const w = left.map(x => luck[tierOf(x)] / counts[tierOf(x)]); let r = Math.random() * w.reduce((a, b) => a + b, 0); return left[w.findIndex(v => (r -= v) <= 0)] || left[0]; };
   if (u.box4?.period !== period) u.box4 = { period };
   u.xp ||= {};
   const key = live ? id + ':' + live.ver : id, gone = u.box4[key] || []; let got;
@@ -486,7 +491,7 @@ app.post('/api/spin', member(async (req, res, u) => {
     u.coins -= COST;
     const urls = [];
     while (urls.length < 10 && gone.length < all.length) {
-      const url = any(all.filter(x => !gone.includes(x)));
+      const url = draw(all.filter(x => !gone.includes(x)));
       gone.push(url); urls.push(url);
       if (u.owned[url]) u.xp[url] = (u.xp[url] || 0) + 100;
       u.owned[url] = (u.owned[url] || 0) + 1;

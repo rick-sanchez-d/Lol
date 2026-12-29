@@ -213,3 +213,37 @@ document.addEventListener('click', e => { const i = e.target.dataset?.aura; if (
 const peoplePage = pages.people;
 pages.people = () => peoplePage() + `<div class="paper" style="padding:12px;margin-top:12px"><h2>Report a player</h2><input id="rname" placeholder="Username" aria-label="Username"><input id="rwhy" maxlength="300" placeholder="What happened?" aria-label="Reason"><button onclick="sendReport()">Send report</button></div>`;
 function sendReport() { run(async () => { await api('report', { target: document.getElementById('rname').value, reason: document.getElementById('rwhy').value }); document.getElementById('rwhy').value = ''; msg.textContent = 'Report sent.'; }); }
+
+// ===== One home page, box tabs, signature attack animations =====
+(() => {
+document.head.insertAdjacentHTML('beforeend', '<style>#app>.lobby,#app>.lobby~.chips,#app>.lobby~input,#app nav button:empty{display:none!important}html body .title>span{background:#d9f26a!important;color:#1b1440!important}.rush{position:fixed;z-index:96;pointer-events:none;font:400 30px "Lilita One",system-ui;-webkit-text-stroke:1px #000}</style>');
+const MOVES = [[/jotaro/i, 'ORA', '👊', '#b98cff'], [/\bdio\b/i, 'MUDA', '👊', '#ffe14d'], [/giorno/i, 'MUDA', '🐞', '#ffd23f'], [/josuke/i, 'DORA', '👊', '#6fd6ff'],
+  [/naruto/i, 'RASENGAN', '🌀', '#5ab8ff'], [/sasuke|kakashi/i, 'CHIDORI', '⚡', '#8fd3ff'], [/goku|gohan/i, 'KAMEHAMEHA', '🔵', '#6ff'], [/vegeta/i, 'FINAL FLASH', '💥', '#ff6'],
+  [/luffy/i, 'GOMU GOMU', '👊', '#ff5a5a'], [/zoro/i, 'SANTORYU', '🗡️', '#5f8'], [/ichigo/i, 'GETSUGA', '🌙', '#f55'], [/gojo/i, 'HOLLOW PURPLE', '🟣', '#c7f'],
+  [/sukuna/i, 'CLEAVE', '🔪', '#f44'], [/tanjiro/i, 'HINOKAMI', '🔥', '#f83'], [/zenitsu/i, 'THUNDERCLAP', '⚡', '#ff3'], [/kuroko|kagami|aomine/i, 'DUNK', '🏀', '#fa3'], [/saitama/i, 'ONE PUNCH', '👊', '#fff']];
+function rush(title, target) {
+  const m = MOVES.find(x => x[0].test(title));
+  if (!m || !target?.isConnected || prefs.calm || prefs.nofx || matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  const b = target.getBoundingClientRect();
+  for (let i = 0; i < 28; i++) {
+    const s = document.createElement('b'); s.className = 'rush'; s.textContent = i % 2 ? m[2] : m[1] + '!'; s.style.color = m[3];
+    s.style.left = b.x + Math.random() * b.width * .7 + 'px'; s.style.top = b.y + Math.random() * b.height * .7 + 'px';
+    document.body.append(s);
+    s.animate([{ transform: 'scale(3)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.7)', opacity: 0 }], { duration: 350, delay: i * 45, fill: 'both' }).onfinish = () => s.remove();
+  }
+}
+let last = '';
+const prev = arena;
+arena = (d, before) => {
+  prev(d, before);
+  const f = d.fight, key = f.turn + f.log.join();
+  if (key === last) return; last = key;
+  let n = 0;
+  f.log.forEach(line => {
+    const mine = f.me.find(c => line.startsWith(c.title + ' used ')), who = mine || f.foe.find(c => line.startsWith(c.title + ' used '));
+    if (who) setTimeout(() => rush(who.title, app.querySelectorAll('.arena>div')[mine ? 1 : 0]), 1200 + n++ * 1350);
+  });
+};
+// Redraw once so a refresh always shows the current home page
+if (me) show('home');
+})();

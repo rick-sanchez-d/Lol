@@ -68,6 +68,23 @@ module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
       await set('boxnames', [...extra, title]);
       await set('boxcfg', { ...await get('boxcfg', {}), [id]: { name: title, featured, until: Date.now() + Math.min(60, Math.max(1, Number(b.days) || 7)) * 864e5, ver: Date.now() } });
     }
+    if (a === 'boxedit' || a === 'boxdel') {
+      const id = Math.floor(Number(b.id) - 1), extra = await get('boxnames', []), cfg = await get('boxcfg', {}), off = (await get('boxoff', [])).filter(x => x !== id);
+      if (!(id >= 0 && id < 6 + extra.length)) stop('No box with that number.');
+      if (a === 'boxdel') off.push(id);
+      else {
+        const old = cfg[id] || {}, featured = find(b.featured);
+        cfg[id] = { name: text(b.title, 30) || old.name || 'Box ' + (id + 1), featured: featured.length ? featured.slice(0, 5) : old.featured || [], until: Date.now() + Math.min(365, Math.max(1, Number(b.days) || 7)) * 864e5, ver: Date.now() };
+        await set('boxcfg', cfg);
+      }
+      await set('boxoff', off);
+    }
+    if (a === 'cardedit') {
+      const url = find(b.find)[0], c = byUrl.get(url);
+      if (!c) stop('Enter the card name.');
+      const tier = /^[1-7]$/.test(b.tier) ? b.tier : c.tier;
+      await set('cards:custom', [...(await get('cards:custom', [])).filter(x => x.url !== url), { ...c, title: text(b.title, 60) || c.title, tier }]);
+    }
     if (a === 'gift') {
       const subject = text(b.title, 80), body = text(b.body, 1000), cap = v => Math.min(100000, Math.max(0, Math.floor(Number(v) || 0))), cards = find(b.cards);
       if (!subject || !body) stop('Add a subject and a message.');
@@ -88,9 +105,27 @@ module.exports = ({ app, db, load, save, wrap, stop, text, locked, byUrl }) => {
 // Loads admin-made cards and boxes into the game
 module.exports.sync = async ({ db, byUrl, tiers, rank, BOXES }) => {
   for (const c of JSON.parse(await db('GET', 'cards:custom')) || []) {
-    const t = rank(c.tier), pool = tiers[t] ||= [], i = pool.findIndex(x => x.url === c.url);
+    const t = rank(c.tier), old = byUrl.get(c.url);
+    if (old && rank(old.tier) !== t) { const p = tiers[rank(old.tier)], k = p.findIndex(x => x.url === c.url); if (k >= 0) p.splice(k, 1); }
+    const pool = tiers[t] ||= [], i = pool.findIndex(x => x.url === c.url);
     byUrl.set(c.url, c);
     if (c.archived) { if (i >= 0) pool.splice(i, 1); } else if (i < 0) pool.push(c);
   }
-  (JSON.parse(await db('GET', 'boxnames')) || []).forEach((n, i) => BOXES[6 + i] = n);
+  const cfg = JSON.parse(await db('GET', 'boxcfg')) || {}, off = JSON.parse(await db('GET', 'boxoff')) || [];
+  base ||= BOXES.slice(0, 6);
+  [...base, ...JSON.parse(await db('GET', 'boxnames')) || []].forEach((n, i) => BOXES[i] = off.includes(i) || (cfg[i] && cfg[i].until < Date.now()) ? '' : n);
+};
+let base;
+module.exports.POPULAR = /naruto|uzumaki|uchiha|kakashi|luffy|zoro|sanji|goku|vegeta|gohan|ichigo|aizen|jotaro|joestar|dio|gojo|sukuna|itadori|tanjiro|nezuko|levi|eren|saitama|gon|killua|deku|bakugo|todoroki|asta|natsu/i;
+const SERIES = [/uzumaki|uchiha|hatake|hyuu?ga|naruto|jiraiya|gaara/i, /jotaro|joestar|\bdio\b|giorno|kujo|jolyne|josuke/i, /luffy|zoro|sanji|nami\b|nico robin|portgas|trafalgar/i,
+  /goku|vegeta|gohan|frieza|piccolo|trunks|broly/i, /ichigo|kurosaki|aizen|kuchiki|zaraki/i, /gojo|sukuna|itadori|fushiguro|kugisaki/i, /tanjiro|nezuko|zenitsu|inosuke|rengoku|kamado/i,
+  /kuroko|kagami taiga|aomine|kise ryouta|midorima|akashi seijuu?rou|murasakibara|sakuragi|rukawa/i];
+const SPORT = 7, series = c => SERIES.findIndex(r => r.test(c.title)), pools = {};
+// The computer's fighter comes from the same anime as yours
+module.exports.foe = (card, team, tiers, rank, any, stop) => {
+  const groups = team.map(series);
+  if (groups.includes(SPORT) && groups.some(g => g !== SPORT)) stop('Basketball fighters need a team of 3 basketball characters.');
+  const g = series(card), t = rank(card.tier), all = tiers[t];
+  const pool = pools[t + ':' + g + ':' + all.length] ||= all.filter(c => series(c) === g);
+  return any(pool.length ? pool : all);
 };
