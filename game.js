@@ -452,6 +452,11 @@ const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wol
 const extra = (res, file) => { try { res.type('js').send(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('Missing file:', e.message); res.status(404).end(); } };
 app.get('/upgrade.js', (req, res) => extra(res, path.join(__dirname, 'upgrade.js')));
 app.get('/boxadmin.js', (req, res) => extra(res, path.join(__dirname, 'boxadmin.js')));
+app.get('/fight3d.js', (req, res) => extra(res, path.join(__dirname, 'fight3d.js')));
+app.get('/stage3d.js', (req, res) => extra(res, path.join(__dirname, 'stage3d.js')));
+app.get('/fighter3d.js', (req, res) => extra(res, path.join(__dirname, 'fighter3d.js')));
+app.get('/hero.glb', (req, res) => res.sendFile(path.join(__dirname, 'hero.glb'), e => e && !res.headersSent && res.status(404).end()));
+app.get('/rival.glb', (req, res) => res.sendFile(path.join(__dirname, 'rival.glb'), e => e && !res.headersSent && res.status(404).end()));
 app.get('/manifest.json', (req, res) => res.json({ name: 'Card Summoners', short_name: 'Summoners', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ea4c89',
   icons: [{ src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1 1%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%23ea4c89%22/%3E%3C/svg%3E', sizes: 'any', type: 'image/svg+xml' }] }));
 app.post('/api/boxcfg', wrap(async (req, res) => {

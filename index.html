@@ -217,4 +217,4 @@ async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.te
 async function logout(){await api('logout',{});me=null;show('login')}
 api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
 const plainShow=show;show=p=>{plainShow(p)};
-</script><script src="/ui.js"></script><script src="/upgrade.js"></script></body></html>
+</script><script src="/ui.js"></script><script src="/upgrade.js"></script><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script><script type="module" src="/fight3d.js"></script></body></html>
