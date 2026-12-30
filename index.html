@@ -103,7 +103,7 @@ async function api(path,body){
 }
 const input=(n,label,type='text')=>`<input name="${n}" type="${type}" placeholder="${label}" aria-label="${label}" required>`;
 const links=(...a)=>'<nav>'+a.map(([p,l])=>`<button type="button" class="link" onclick="show('${p}')">${l}</button>`).join('')+'</nav>';
-const nav=()=>'<nav class="dock"><div class="brand">✚ summoners <small>v5</small></div>'+[['home','▦ Dashboard'],['battle','⚔ Battle'],['duel','◎ Matchmaking'],['packs','◇ Summon'],['spin','▣ Boxes'],['inbox','✉ Messages'],['chat','◌ Chat'],['people','☺ Players'],['board','♛ Leaders'],['profile','⚙ Profile']].map(([p,l])=>`<button type="button" data-p="${p}" onclick="document.body.classList.remove('menu');${p==='inbox'?'openInbox()':`show('${p}')`}">${l}${p==='inbox'&&unread?`<em>${unread}</em>`:''}</button>`).join('')+`<div class="promo"><b>Open a box</b><small>Get 10 tier 5 cards.</small><button onclick="show('spin')">Open now</button></div></nav>`;
+const nav=()=>'<nav class="dock"><div class="brand">✚ summoners <small>v5</small></div>'+[['home','▦ Dashboard'],['battle','⚔ Battle'],['duel','◎ Matchmaking'],['packs','◇ Summon'],['spin','▣ Boxes'],['inbox','✉ Messages'],['chat','◌ Chat'],['people','☺ Players'],['board','♛ Leaders'],['hub','★ Rewards'],['auction','⚒ Auction'],['profile','⚙ Profile']].map(([p,l])=>`<button type="button" data-p="${p}" onclick="document.body.classList.remove('menu');${p==='inbox'?'openInbox()':`show('${p}')`}">${l}${p==='inbox'&&unread?`<em>${unread}</em>`:''}</button>`).join('')+`<div class="promo"><b>Open a box</b><small>Get 10 tier 5 cards.</small><button onclick="show('spin')">Open now</button></div></nav>`;
 const card=c=>`<article class="card"><div><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}" loading="lazy"><b>${esc(c.title)}</b><br><small>Tier ${esc(c.tier)}${c.power?`, level ${c.level}, power ${c.power}`:''}</small><br><small>${(c.abilities||[]).join(', ')}</small></div></article>`;
 const avatarImg=()=>me.avatar?`<img class="av" src="${me.avatar}" alt="Your profile picture">`:'<div class="av"></div>';
 const pages={
@@ -161,7 +161,7 @@ async function play(kind,body={}){
 function arena(d,before){
   const f=d.fight;
   const side=(team,i,name)=>{const c=team[i],hurt=before&&before[name]>c.hp&&before[name+'i']===i;
-    return `<div class="${hurt?'hurt':''}"><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}"><b>${esc(c.title)}</b><div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div><div class="bar"><i style="width:${c.ult}%;background:var(--gold)"></i></div><small>Ultimate ${c.ult}%. ${c.hp}/${c.max} HP, ${team.filter(x=>x.hp).length} left</small></div>`};
+    return `<div class="${hurt?'hurt':''}"><img src="${pic(c.url)}" data-o="${esc(c.url)}" alt="${esc(c.title)}"><b>${esc(c.title)}</b><div class="bar"><i style="width:${100*c.hp/c.max}%"></i></div><div class="bar"><i style="width:${c.ult}%;background:var(--gold)"></i></div><small>${c.element||''} element. Ultimate ${c.ult}%. ${c.hp}/${c.max} HP, ${team.filter(x=>x.hp).length} left</small></div>`};
   const m=f.me[f.a];
   const controls=d.over?`<h2>${d.won?'You win!':'Defeat'}</h2>${f.ranked?'':'<p>Practice fight, no coins.</p>'}<button onclick="show('${f.live?'duel':'battle'}')">Continue</button>`
     :f.waiting?'<p><b>Move locked in. Waiting for your opponent…</b></p><button class="link" onclick="act({quit:true})">Give up</button>':`<div class="moves">${m.moves.map((v,k)=>`<button onclick="act({move:${k}})" ${m.cd[k]>0||(v[3]==='u'&&m.ult<100)?'disabled':''}>${esc(v[0])}${m.cd[k]>0?` (${m.cd[k]})`:''}</button>`).join('')}<button onclick="act({move:'defend'})">Defend</button></div><p>${f.me.map((c,i)=>i!==f.a&&c.hp?`<button class="link" onclick="act({swap:${i}})">Switch to ${esc(c.title)}</button>`:'').join('')}</p><button class="link" onclick="act({quit:true})">Give up</button>`;
@@ -217,4 +217,4 @@ async function daily(){try{me=await api('daily',{});show('home')}catch(x){msg.te
 async function logout(){await api('logout',{});me=null;show('login')}
 api('me').then(d=>{me=d;show('home')}).catch(()=>show('signup'));
 const plainShow=show;show=p=>{plainShow(p)};
-</script><script src="/ui.js"></script><script src="/upgrade.js"></script><script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script><script type="module" src="/fight3d.js"></script></body></html>
+</script><script src="/ui.js"></script><script src="/upgrade.js"></script><script src="/extras.js"></script></body></html>

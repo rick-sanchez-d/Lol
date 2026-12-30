@@ -68,7 +68,7 @@ async function db(cmd, key, ...a) {
     if (a.includes('NX') && e) return null;
     const i = a.indexOf('EX'); local[key] = { v: a[0], exp: i > 0 ? Date.now() + a[i + 1] * 1000 : undefined }; out = 'OK';
   } else if (cmd === 'DEL') delete local[key];
-  else if (cmd === 'INCR') { out = Number(out || 0) + 1; local[key] = { v: out, exp: e?.exp }; }
+  else if (cmd === 'INCR' || cmd === 'INCRBY') { out = Number(out || 0) + Number(a[0] ?? 1); local[key] = { v: out, exp: e?.exp }; }
   else if (cmd === 'EXPIRE') { if (e) e.exp = Date.now() + a[0] * 1000; }
   else if (cmd === 'ZADD') local[key] = { v: { ...out, [a[1]]: a[0] } };
   else if (cmd === 'ZREM') { if (e) delete e.v[a[0]]; out = 1; }
@@ -162,9 +162,12 @@ app.post('/api/signup', wrap(async (req, res) => {
   if (pw.length < 8) stop('Password needs at least 8 characters.');
   const u = { username, email, hash: await bcrypt.hash(pw, 10), version: crypto.randomInt(1, 1e9), name: username, bio: '', avatar: '', coins: 500,
     wins: 0, losses: 0, favorite: '', deck: [], claimed: '', owned: Object.fromEntries([1, 1, 1, 1, 2].map(t => [any(tiers[t]).url, 1])) };
+  const ref = text(req.body.ref, 20).toLowerCase(), inviter = /^[a-z0-9_]{3,20}$/.test(ref) && ref !== username && await load(ref);
+  if (inviter) u.coins += 500;
   if (!await db('SET', 'email:' + email, username, 'NX')) stop('That email already has an account.');
   if (!await db('SET', 'user:' + username, JSON.stringify(u), 'NX')) { await db('DEL', 'email:' + email); stop('Username is taken.'); }
   await db('ZADD', 'players', Date.now(), username);
+  if (inviter) await db('RPUSH', 'refs:' + ref, username);
   await start(res, u);
 }));
 app.post('/api/login', wrap(async (req, res) => {
@@ -245,9 +248,13 @@ app.post('/api/deck', member(async (req, res, u) => {
   u.deck = d; await save(u); res.json(view(u));
 }));
 // Turn-based fights. The server keeps HP and cooldowns so nobody can edit them.
+// Each element beats the next one in the list
+const ELEMENTS = ['Fire', 'Wind', 'Earth', 'Water'];
+const element = t => ELEMENTS[[...t].reduce((n, ch) => n + ch.charCodeAt(0), 0) % 4];
+const edge = (a, d) => { const i = ELEMENTS.indexOf(a.element), j = ELEMENTS.indexOf(d.element); return i < 0 || j < 0 ? 1 : j === (i + 1) % 4 ? 1.25 : i === (j + 1) % 4 ? 0.8 : 1; };
 const fighter = c => ({ title: c.title, url: c.url, max: c.power * 5, hp: c.power * 5, atk: c.power, cd: {}, ult: 0,
-  power: c.power, stun: 0, burn: 0, bleed: 0, combo: 0,
-  moves: [['Attack', 1, 0], [signature(c.title), 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Charge', 0, 2, 'c'], ['Heal', 0, 99, 'h'], ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
+  power: c.power, element: element(c.title), shield: 0, stun: 0, burn: 0, bleed: 0, combo: 0,
+  moves: [['Attack', 1, 0], [signature(c.title), 1.5, 3], ...c.abilities.map((n, i) => [n, [1.2, 1.7, 1.4, 2.4][i], [2, 3, 3, 4][i], i]), ['Charge', 0, 2, 'c'], ['Heal', 0, 99, 'h'], ['Guard Break', 1.2, 3, 'b'], ['Life Drain', 1.1, 4, 'd'], ['Double Strike', 1.35, 3, 'x'], ['Shield', 0, 4, 's'], ['Ultimate: ' + namesFor(c.title)[3], 3, 0, 'u']] });
 const ready = (c, k) => !!c.moves[k] && !(c.cd[k] > 0) && (c.moves[k][3] !== 'u' || c.ult >= 100);
 function hit(a, d, k, log) {
   const [name, mult, cool, slot] = a.moves[k], say = t => log.push(`${a.title} used ${name}: ${t}`);
@@ -256,14 +263,19 @@ function hit(a, d, k, log) {
   if (cool) a.cd[k] = cool + 1;
   if (slot === 'c') { a.charged = true; a.ult = Math.min(100, a.ult + 30); return say('next hit is stronger'); }
   if (slot === 'h') { a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.3)); return say('health restored'); }
+  if (slot === 's') { a.shield = Math.round(a.max * 0.25); return say('shield raised'); }
   const gap = Math.min(1.7, Math.max(0.6, Math.sqrt(a.power / d.power)));
   const dodge = slot !== 'u' && Math.random() < 0.06 / gap, crit = Math.random() < 0.12 * gap;
   const bonus = (a.charged ? 1.6 : 1) * (1 + Math.min(a.combo, 5) * 0.06) * (a.hp < a.max * 0.3 ? 1.2 : 1) * (d.hp < d.max * 0.25 ? 1.25 : 1);
-  const dmg = dodge ? 0 : Math.round(a.atk * gap * mult * bonus * (0.9 + Math.random() * 0.2) * (crit ? 1.5 : 1) * (d.guard ? 0.5 : 1));
+  let dmg = dodge ? 0 : Math.round(a.atk * edge(a, d) * gap * mult * bonus * (0.9 + Math.random() * 0.2) * (crit ? 1.5 : 1) * (d.guard && slot !== 'b' ? 0.5 : 1));
+  const blocked = Math.min(d.shield || 0, dmg); if (blocked) { dmg -= blocked; d.shield = 0; log.push(`${d.title}'s shield blocks ${blocked}`); }
+  if (slot === 'u' && !dodge && d.hp - dmg < d.max * 0.1) dmg = d.hp;
   a.ult = slot === 'u' ? 0 : Math.min(100, a.ult + 25); d.ult = Math.min(100, d.ult + 15);
   d.hp = Math.max(0, d.hp - dmg); a.charged = false; a.combo = dodge ? 0 : a.combo + 1;
   if (slot === 0) d.atk = Math.round(d.atk * 0.9);
   if (slot === 2) a.hp = Math.min(a.max, a.hp + Math.round(a.max * 0.2));
+  if (slot === 'd') a.hp = Math.min(a.max, a.hp + Math.round(dmg * 0.5));
+  if (edge(a, d) !== 1 && !dodge) log.push(edge(a, d) > 1 ? `${a.element} is strong against ${d.element}` : `${a.element} is weak against ${d.element}`);
   say(dodge ? 'dodged!' : dmg + ' damage' + (crit ? ', critical hit!' : ''));
   if (dodge) return;
   if (/time|freeze|void/i.test(name) && Math.random() < 0.5) { d.stun = 1; log.push(`${d.title} is stunned`); }
@@ -452,11 +464,8 @@ const PERIOD = 4 * 864e5, BOXES = ['Legends', 'Dragon', 'Phoenix', 'Tiger', 'Wol
 const extra = (res, file) => { try { res.type('js').send(fs.readFileSync(file, 'utf8')); } catch (e) { console.error('Missing file:', e.message); res.status(404).end(); } };
 app.get('/upgrade.js', (req, res) => extra(res, path.join(__dirname, 'upgrade.js')));
 app.get('/boxadmin.js', (req, res) => extra(res, path.join(__dirname, 'boxadmin.js')));
-app.get('/fight3d.js', (req, res) => extra(res, path.join(__dirname, 'fight3d.js')));
-app.get('/stage3d.js', (req, res) => extra(res, path.join(__dirname, 'stage3d.js')));
-app.get('/fighter3d.js', (req, res) => extra(res, path.join(__dirname, 'fighter3d.js')));
-app.get('/hero.glb', (req, res) => res.sendFile(path.join(__dirname, 'hero.glb'), e => e && !res.headersSent && res.status(404).end()));
-app.get('/rival.glb', (req, res) => res.sendFile(path.join(__dirname, 'rival.glb'), e => e && !res.headersSent && res.status(404).end()));
+app.get('/extras.js', (req, res) => extra(res, path.join(__dirname, 'extras.js')));
+require('./features.js')(app, { db, member, stop, save, view, load, any, rank, byUrl, info });
 app.get('/manifest.json', (req, res) => res.json({ name: 'Card Summoners', short_name: 'Summoners', start_url: '/', display: 'standalone', background_color: '#ffffff', theme_color: '#ea4c89',
   icons: [{ src: 'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 1 1%22%3E%3Crect width=%221%22 height=%221%22 fill=%22%23ea4c89%22/%3E%3C/svg%3E', sizes: 'any', type: 'image/svg+xml' }] }));
 app.post('/api/boxcfg', wrap(async (req, res) => {
